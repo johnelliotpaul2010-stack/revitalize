@@ -252,7 +252,8 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
         return { ok: true, output: `Deleted ${ws.rel(f)}.`, summary: `delete ${ws.rel(f)}` };
       }
       case "run_command": {
-        const cmd = s("command").trim();
+        // "|| true" at the end turns every failure into a fake success; drop it so the real result shows.
+        const cmd = s("command").trim().replace(/\s*\|\|\s*(true|:|exit 0)\s*$/, "");
         if (!cmd) return { ok: false, output: "Empty command.", summary: "run (empty)" };
         const v: Verdict = judge(cmd, ws.root);
         if (v.level === "block") return { ok: false, output: `Blocked: this command ${v.reason}. Cobalt never runs that. Find another way, or leave it for the person and mention it in your summary.`, summary: `$ ${cmd} → blocked (${v.reason})` };

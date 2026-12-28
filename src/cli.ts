@@ -8,6 +8,8 @@ import { newSession, runTurn, type AgentEvents } from "./agent.ts";
 import { loadConfig } from "./config.ts";
 import { LLM } from "./llm.ts";
 import { runLoop } from "./loop.ts";
+import { startWeb } from "./web.ts";
+import { spawn } from "node:child_process";
 import { Workspace, type ToolResult } from "./tools.ts";
 
 const tty = stdout.isTTY;
@@ -20,6 +22,7 @@ const HELP = `${bold("Cobalt")}: a coding agent for this folder.
   cobalt "task"                  do one task, then exit
   cobalt loop "goal"             continuous: plan, build, test and commit until the goal is met
   cobalt loop                    pick up the last continuous run where it stopped
+  cobalt web                     open Cobalt in your browser (only this computer can reach it)
 
 Options
   --dir <folder>      work in another folder (default: here)
@@ -27,12 +30,14 @@ Options
   --yes               chat mode: allow commands outside the safe list without asking
   --max-tasks <n>     continuous: stop after n finished tasks
   --hours <n>         continuous: stop after n hours
+  --port <n>          web: port to use (default 4100)
+  --no-open           web: don't open the browser automatically
 
 Continuous mode only runs ordinary dev commands, stays in the folder, commits locally,
 and never pushes, publishes or deploys. Ctrl-C once stops after the current step.`;
 
 function parseArgs(args: string[]) {
-  const o: { dir: string; model?: string; yes: boolean; maxTasks?: number; hours?: number; rest: string[] } = { dir: ".", yes: false, rest: [] };
+  const o: { dir: string; model?: string; yes: boolean; maxTasks?: number; hours?: number; port: number; open: boolean; rest: string[] } = { dir: ".", yes: false, port: 4100, open: true, rest: [] };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--dir") o.dir = args[++i];
@@ -40,6 +45,8 @@ function parseArgs(args: string[]) {
     else if (a === "--yes" || a === "-y") o.yes = true;
     else if (a === "--max-tasks") o.maxTasks = Number(args[++i]);
     else if (a === "--hours") o.hours = Number(args[++i]);
+    else if (a === "--port") o.port = Number(args[++i]);
+    else if (a === "--no-open") o.open = false;
     else if (a === "-h" || a === "--help") {
       console.log(HELP);
       exit(0);
@@ -109,7 +116,21 @@ const approve = async (what: string, detail: string) => {
 const [first, ...more] = o.rest;
 console.log(dim(`Cobalt · ${ws.root} · ${llm.model}`));
 
-if (first === "loop") {
+if (first === "web") {
+  rl?.close();
+  try {
+    const w = await startWeb(ws, llm, o.port, {
+      yes: o.yes,
+      open: o.open ? (url) => spawn(process.platform === "darwin" ? "open" : "xdg-open", [url], { stdio: "ignore", detached: true }).unref() : undefined,
+    });
+    console.log(`\n  ${bold("Cobalt is open in your browser:")}\n  ${w.url}\n\n  ${dim("Only this computer can reach it. Keep this window open; Ctrl-C to quit.")}\n`);
+  } catch (e) {
+    console.error(red((e as Error).message.includes("EADDRINUSE") ? `Port ${o.port} is busy. Try --port ${o.port + 1}.` : (e as Error).message));
+    exit(1);
+  }
+  process.removeAllListeners("SIGINT");
+  process.on("SIGINT", () => exit(0));
+} else if (first === "loop") {
   const goal = more.join(" ").trim() || undefined;
   try {
     const r = await runLoop(ws, llm, { goal, maxTasks: o.maxTasks, hours: o.hours, signal: ctrl.signal, events: events() });
@@ -121,6 +142,9 @@ if (first === "loop") {
   exit(0);
 }
 
+if (first !== "web") await chat();
+
+async function chat() {
 const session = newSession(ws, llm, approve, false);
 const doTurn = async (text: string) => {
   ctrl = new AbortController();
@@ -155,3 +179,4 @@ for (;;) {
 }
 rl.close();
 exit(0);
+}

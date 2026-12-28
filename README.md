@@ -9,15 +9,24 @@ cobalt                      # chat about the current folder
 cobalt "add a login page"   # do one task, then exit
 cobalt loop "a blog with comments and tests"   # keep working on its own until the goal is met
 cobalt loop                 # pick up where the last loop stopped
+cobalt web                  # the same thing in your browser
 ```
 
 Options: `--dir <folder>`, `--model <id>`, `--yes` (chat: allow commands outside the safe list), `--max-tasks <n>`, `--hours <n>`.
 
 Ctrl-C once stops after the current step; twice quits.
 
+## Website
+
+`cobalt web` opens Cobalt in your browser: chat or continuous mode, every step it takes (click one to see its output), Allow / Don't allow buttons when it wants to run something unusual, and a side panel with the goal's task list and the files it changed.
+
+It runs only on your computer (bound to 127.0.0.1) and the address includes a secret code, so other websites you visit can't reach it or drive it. Options: `--port <n>` (default 4100), `--no-open`.
+
 ## Continuous mode
 
 `cobalt loop "goal"` plans small tasks, does one, checks it works, commits it to git, and moves on. When the queue empties it plans more, until it decides the goal is met or hits your limits. Progress lives in `.cobalt/tasks.md`, the full story in `.cobalt/log.md`, and every finished task is its own commit, so you can review or undo any step with git.
+
+It doesn't take "done" on trust: after each task it runs the project's own tests, and if they fail it sends the work back to be fixed (twice at most) before saving it.
 
 With nobody watching, it is strict: it stays inside the folder, only runs ordinary dev commands (tests, builds, installs, local git), never reads secrets, and never pushes, publishes or deploys.
 
@@ -37,8 +46,10 @@ Models are tried in order and it switches when one is busy. Set your own with `-
 - `src/tools.ts`: list, read, search, write, edit, delete, run. Every path is held to the project folder.
 - `src/safety.ts`: which commands run freely, which need a yes, which never run.
 - `src/loop.ts`: continuous mode.
+- `src/verify.ts`: finds and runs the project's tests to check "done".
+- `src/web.ts`, `src/web/page.html`: the website version.
 - `src/cli.ts`: the terminal interface.
 
 Tests: `npm test`.
 
-Coming next: a local website version, then a Chrome extension, both on the same engine.
+Coming next: a Chrome extension on the same engine, so it can open what it builds and test it in the browser.

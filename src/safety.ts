@@ -31,7 +31,7 @@ const AUTO_PROGRAMS = new Set([
   "node", "npm", "npx", "pnpm", "yarn", "bun", "deno", "tsc", "tsx", "vitest", "jest", "eslint", "prettier", "biome",
   "python", "python3", "pip", "pip3", "pytest", "ruff", "black", "mypy", "uv",
   "go", "cargo", "rustc", "gcc", "g++", "clang", "make", "cmake", "java", "javac", "mvn", "gradle", "dotnet", "ruby", "bundle", "php", "composer",
-  "git",
+  "git", "cd",
 ]);
 // git subcommands that only read or make local commits.
 const GIT_AUTO = new Set(["status", "diff", "log", "show", "add", "commit", "branch", "checkout", "switch", "init", "rev-parse", "ls-files", "stash", "restore", "mv", "rm"]);
@@ -78,6 +78,7 @@ export function judge(cmd: string, root?: string): Verdict {
       if (!GIT_AUTO.has(sub)) return { level: "ask", reason: `git ${sub}` };
       if (/\breset\s+--hard|\bclean\s+-\w*f|checkout\s+--\s+\.|restore\s+\./.test(seg)) return { level: "ask", reason: "throws away changes" };
     }
+    if (prog === "cd" && words.slice(1).some((w) => /^(\/|~|-$)|(^|\/)\.\.(\/|$)/.test(w))) return { level: "ask", reason: "changes to a folder outside the project" };
     if ((prog === "rm" || prog === "mv" || prog === "cp") && words.some((w) => /^(\/|~)/.test(w) && !w.startsWith("/tmp/"))) {
       return { level: "ask", reason: "touches a path outside the project" };
     }

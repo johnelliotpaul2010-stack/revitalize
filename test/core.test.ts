@@ -68,6 +68,7 @@ test("run_command: runs in the folder, reports exit code, blocks in continuous m
   assert.match(r.output, /exit code 1[\s\S]*x\.js/);
   assert.match((await call(ctx, "run_command", { command: "brew install jq" })).output, /Not run/);
   assert.match((await call(ctx, "run_command", { command: "git push" })).output, /Blocked/);
+  assert.match((await call(ctx, "run_command", { command: "false || true" })).output, /exit code 1/, "|| true can't hide a failure");
   const t = await call(ctx, "run_command", { command: "sleep 30", timeout_seconds: 5 });
   assert.match(t.output, /timed out/);
 });
@@ -108,4 +109,7 @@ test("verify: finds the project's test command", async () => {
 test("commands: full paths inside the project count as inside", () => {
   assert.equal(judge("rm -f /work/proj/todos.json", "/work/proj").level, "auto");
   assert.equal(judge("rm -f /work/other/x", "/work/proj").level, "ask");
+  assert.equal(judge("cd /work/proj && npm test", "/work/proj").level, "auto");
+  assert.equal(judge("cd src && ls", "/work/proj").level, "auto");
+  for (const c of ["cd .. && ls", "cd / && ls", "cd ~/x", "cd src/../.. && ls"]) assert.equal(judge(c, "/work/proj").level, "ask", c);
 });
