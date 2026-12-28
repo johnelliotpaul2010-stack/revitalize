@@ -8,9 +8,10 @@ import type { LLM } from "./llm.ts";
 import { plannerPrompt } from "./prompt.ts";
 import { ADD_TASKS_SPEC, READ_ONLY, runShell, TOOL_SPECS, type Workspace } from "./tools.ts";
 import { runChecks } from "./verify.ts";
+import type { Bridge } from "./browser.ts";
 
 export type Task = { text: string; state: " " | "x" | "!"; note?: string };
-export type LoopOptions = { goal?: string; maxTasks?: number; hours?: number; signal?: AbortSignal; events?: AgentEvents & { status?: (msg: string) => void } };
+export type LoopOptions = { goal?: string; maxTasks?: number; hours?: number; signal?: AbortSignal; events?: AgentEvents & { status?: (msg: string) => void }; browser?: Bridge };
 
 const DIR = ".cobalt";
 
@@ -95,7 +96,7 @@ export async function runLoop(ws: Workspace, llm: LLM, o: LoopOptions) {
 
     say(`Task: ${next.text}`);
     const recent = state.tasks.filter((t) => t.state !== " ").slice(-8).map((t) => `- [${t.state}] ${t.text}${t.note ? " (" + t.note + ")" : ""}`).join("\n");
-    const worker = newSession(ws, llm, async () => false, true);
+    const worker = newSession(ws, llm, async () => false, true, o.browser);
     let r = await runTurn(
       worker,
       `Overall goal: ${state.goal}\n\nRecent work:\n${recent || "- (none yet)"}\n\nYOUR TASK NOW: ${next.text}\n\nDo only this task, verify it works, then call done.`,

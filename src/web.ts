@@ -10,6 +10,7 @@ import { newSession, runTurn, type AgentEvents, type Session } from "./agent.ts"
 import type { LLM } from "./llm.ts";
 import { parseTasks, runLoop } from "./loop.ts";
 import { runShell, type ToolResult, type Workspace } from "./tools.ts";
+import { Bridge } from "./browser.ts";
 
 type Client = ServerResponse;
 const PAGE = join(dirname(fileURLToPath(import.meta.url)), "web", "page.html");
@@ -35,7 +36,8 @@ export async function startWeb(ws: Workspace, llm: LLM, port: number, opts: { ye
       send("approve", { id, what, detail });
     });
 
-  let session: Session = newSession(ws, llm, approve, false);
+  const bridge = new Bridge();
+  let session: Session = newSession(ws, llm, approve, false, bridge);
   let busy: null | "chat" | "loop" = null;
   let ctrl = new AbortController();
 
@@ -51,7 +53,7 @@ export async function startWeb(ws: Workspace, llm: LLM, port: number, opts: { ye
     const tasksFile = join(ws.root, ".cobalt", "tasks.md");
     const tasks = existsSync(tasksFile) ? parseTasks(readFileSync(tasksFile, "utf8")) : { goal: "", tasks: [] };
     const g = await runShell("git status --short", ws.root, 10);
-    return { root: ws.root, model: llm.model, busy, tasks, changes: g.code === 0 ? g.out.trim().split("\n").filter(Boolean).slice(0, 200) : null };
+    return { root: ws.root, model: llm.model, busy, browser: bridge.connected, tasks, changes: g.code === 0 ? g.out.trim().split("\n").filter(Boolean).slice(0, 200) : null };
   }
 
   const server = createServer(async (req, res) => {
@@ -88,6 +90,13 @@ export async function startWeb(ws: Workspace, llm: LLM, port: number, opts: { ye
       return;
     }
     if (url.pathname === "/api/state" && req.method === "GET") return json(res, 200, await state());
+    // Chrome extension: long-poll for the next browser action, then post its result.
+    if (url.pathname === "/api/browser/next" && req.method === "GET") {
+      const wasConnected = bridge.connected;
+      const pending = bridge.next();
+      if (!wasConnected) send("browser", true);
+      return json(res, 200, { action: await pending });
+    }
 
     if (req.method !== "POST") return json(res, 404, { error: "Not found." });
     const body = await readJson(req);
@@ -117,7 +126,7 @@ export async function startWeb(ws: Workspace, llm: LLM, port: number, opts: { ye
       send("busy", busy);
       json(res, 202, { ok: true });
       try {
-        const r = await runLoop(ws, llm, { goal: goal || undefined, maxTasks, hours, signal: ctrl.signal, events });
+        const r = await runLoop(ws, llm, { goal: goal || undefined, maxTasks, hours, signal: ctrl.signal, events, browser: bridge });
         send("status", `Finished ${r.finished} task(s).`);
       } catch (e) {
         send("error", (e as Error).message);
@@ -125,6 +134,10 @@ export async function startWeb(ws: Workspace, llm: LLM, port: number, opts: { ye
       busy = null;
       send("busy", null);
       return;
+    }
+    if (url.pathname === "/api/browser/result") {
+      const done = bridge.result(String(body.id), body.ok === true, typeof body.output === "string" ? body.output : "");
+      return json(res, done ? 200 : 404, { ok: done });
     }
     if (url.pathname === "/api/stop") {
       ctrl.abort();
@@ -142,7 +155,7 @@ export async function startWeb(ws: Workspace, llm: LLM, port: number, opts: { ye
     }
     if (url.pathname === "/api/new") {
       if (busy) return json(res, 409, { error: "Stop the current work first." });
-      session = newSession(ws, llm, approve, false);
+      session = newSession(ws, llm, approve, false, bridge);
       history.length = 0;
       send("cleared", null);
       return json(res, 200, { ok: true });
@@ -197,8 +210,8 @@ function html(res: ServerResponse, status: number, body: string) {
   res.writeHead(status, {
     "content-type": "text/html; charset=utf-8",
     "cache-control": "no-store",
-    "content-security-policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
-    "x-frame-options": "DENY",
+    // Only Cobalt's own Chrome extension may show this page in a frame (its side panel).
+    "content-security-policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'self' chrome-extension:",
     "referrer-policy": "no-referrer",
   });
   res.end(body);

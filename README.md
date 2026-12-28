@@ -22,6 +22,10 @@ Ctrl-C once stops after the current step; twice quits.
 
 It runs only on your computer (bound to 127.0.0.1) and the address includes a secret code, so other websites you visit can't reach it or drive it. Options: `--port <n>` (default 4100), `--no-open`.
 
+## Chrome extension
+
+The `extension` folder is Cobalt for Chrome: a side panel that gives Cobalt a real tab, so it can open the site it's building, click through it, see JavaScript errors, fix the code and check again. Install steps are in `extension/README.md`.
+
 ## Continuous mode
 
 `cobalt loop "goal"` plans small tasks, does one, checks it works, commits it to git, and moves on. When the queue empties it plans more, until it decides the goal is met or hits your limits. Progress lives in `.cobalt/tasks.md`, the full story in `.cobalt/log.md`, and every finished task is its own commit, so you can review or undo any step with git.
@@ -48,8 +52,9 @@ Models are tried in order and it switches when one is busy. Set your own with `-
 - `src/loop.ts`: continuous mode.
 - `src/verify.ts`: finds and runs the project's tests to check "done".
 - `src/web.ts`, `src/web/page.html`: the website version.
+- `src/browser.ts`, `extension/`: the Chrome bridge and extension.
 - `src/cli.ts`: the terminal interface.
 
 Tests: `npm test`.
 
-Coming next: a Chrome extension on the same engine, so it can open what it builds and test it in the browser.
+`scripts/chrome-with-extension.mjs` starts a separate test Chrome with the extension loaded, for end-to-end checks.

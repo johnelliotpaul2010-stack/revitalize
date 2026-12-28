@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { ToolSpec } from "./llm.ts";
 import { judge, type Verdict } from "./safety.ts";
+import { asPageData, BROWSER_TOOLS, checkUrl, isLocal, type Bridge } from "./browser.ts";
 
 const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", ".next", ".turbo", ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".cobalt-scratch"]);
 const SECRET = /(^|\/)(\.env(\..*)?|.*\.pem|.*\.key|id_rsa.*|id_ed25519.*|\.npmrc|\.netrc|credentials(\.json)?|secrets?\.(json|ya?ml|toml))$/i;
@@ -165,7 +166,33 @@ export type ToolContext = {
   signal?: AbortSignal;
   /** Files read during this task: edits to unread files are refused (read first, then edit). */
   seen: Set<string>;
+  /** Chrome extension bridge, when Cobalt runs as a website with the extension connected. */
+  browser?: Bridge;
+  /** Address of the page Cobalt's tab is on (kept from the last browser result). */
+  page?: { url: string };
 };
+
+async function browserTool(name: string, a: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+  if (!ctx.browser) return { ok: false, output: "There's no browser in this session. Browser tools work when Cobalt runs with `cobalt web` and the Chrome extension is open.", summary: `${name}: no browser` };
+  const page = ctx.page ?? (ctx.page = { url: "" });
+  if (name === "browser_open") {
+    const url = typeof a.url === "string" ? a.url.trim() : "";
+    const bad = checkUrl(url, ctx.continuous);
+    if (bad) return { ok: false, output: bad, summary: `open ${url} → refused` };
+  }
+  // Acting on someone else's site (clicking, typing) needs a yes. Your own local sites don't.
+  if ((name === "browser_click" || name === "browser_type") && page.url && !isLocal(page.url)) {
+    if (ctx.continuous) return { ok: false, output: "Continuous mode only acts on local sites.", summary: `${name} → refused (not local)` };
+    const what = name === "browser_click" ? `Click element ${a.element}` : `Type "${String(a.text ?? "").slice(0, 80)}" into element ${a.element}${a.submit ? " and press Enter" : ""}`;
+    if (!(await ctx.approve("Act on a website", `${what}
+on ${page.url}`))) return { ok: false, output: "The person said no.", summary: `${name} declined` };
+  }
+  const r = await ctx.browser.call(name.replace("browser_", ""), a);
+  const m = /^Address: (\S+)/m.exec(r.output);
+  if (m) page.url = m[1];
+  const label = name === "browser_open" ? `open ${a.url}` : name === "browser_click" ? `click [${a.element}]` : name === "browser_type" ? `type into [${a.element}]` : name.replace("browser_", "");
+  return { ok: r.ok, output: r.ok ? asPageData(r.output) : r.output, summary: `${label}${r.ok ? "" : " → " + r.output.slice(0, 60)}` };
+}
 
 export async function runTool(name: string, rawArgs: string, ctx: ToolContext): Promise<ToolResult> {
   let a: Record<string, unknown>;
@@ -273,6 +300,7 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
         return { ok: true, output: `Queued ${tasks.length} task(s).`, summary: `planned ${tasks.length} task(s)`, done: true, tasks };
       }
       default:
+        if (BROWSER_TOOLS.has(name)) return await browserTool(name, a, ctx);
         return { ok: false, output: `There's no tool called "${name}". Use one of: ${TOOL_SPECS.map((t) => t.name).join(", ")}.`, summary: `unknown tool ${name}` };
     }
   } catch (e) {

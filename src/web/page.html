@@ -121,6 +121,7 @@
     <div class="brand"><span class="mark"><svg width="13" height="13" viewBox="0 0 32 32"><path d="M23 10a9 9 0 1 0 0 12" stroke="white" stroke-width="4.5" fill="none" stroke-linecap="round"/></svg></span>Cobalt</div>
     <div class="meta"><span>Folder <b id="root">…</b></span><span>Model <b id="model">…</b></span></div>
     <div class="grow"></div>
+    <span class="pill" id="chrome" title="Chrome extension" hidden><i style="background:var(--ok)"></i>Chrome</span>
     <span class="pill" id="pill"><i></i><span id="pilltext">Ready</span></span>
     <button class="ghost" id="newchat" title="Forget this conversation and start over">New chat</button>
   </header>
@@ -247,6 +248,7 @@
         break;
       }
       case "busy": setBusy(d); break;
+      case "browser": refresh(); break;
       case "cleared": list.innerHTML = ""; steps = null; add('<div class="empty"><h1>New chat</h1><p>Cobalt has forgotten the earlier conversation. The files are unchanged.</p></div>', ""); break;
     }
   }
@@ -273,6 +275,7 @@
     $("root").textContent = s.root.replace(/^\/Users\/[^/]+/, "~");
     $("root").title = s.root;
     $("model").textContent = s.model.split("/").pop();
+    $("chrome").hidden = !s.browser;
     renderTasks(s.tasks);
     $("changes").innerHTML = s.changes === null ? '<p class="none">Not a git folder yet.</p>' : s.changes.length ? s.changes.map((l) => `<div class="file" title="${esc(l)}"><b>${esc(l.slice(0, 2).trim())}</b>${esc(l.slice(3))}</div>`).join("") : '<p class="none">Nothing changed since the last commit.</p>';
     if (s.busy !== busy) setBusy(s.busy);
