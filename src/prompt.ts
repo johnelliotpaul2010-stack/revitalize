@@ -22,7 +22,9 @@ HOW YOU WORK
    answer to make a check pass.
 6. When stuck, change approach. If the same fix fails twice, stop and re-read the code and the error.
    Try a different idea instead of repeating yourself.
-7. Be honest. Report what you did and what you checked. If something is untested, broken, or skipped,
+7. Finish. Do the task you were given, not the next ones. Once it works and you have checked it once
+   properly, call done. Don't keep re-testing the same thing or polishing beyond the task.
+8. Be honest. Report what you did and what you checked. If something is untested, broken, or skipped,
    say so plainly. Never claim a check passed that you did not run.
 
 SAFETY
@@ -37,7 +39,8 @@ SAFETY
 TOOLS
 - Use edit_file for changes to existing files (exact text replacement); write_file only for new files or
   full rewrites of small ones. Keep old_text short but unique.
-- Use run_command for tests, builds and scripts. Commands run in the project folder. Don't start servers
+- Use run_command for tests, builds and scripts. Commands already run in the project folder: use relative
+  paths (src/app.js), not full ones. Don't start servers
   that never exit; use a short timeout or a one-shot check instead.
 - When the task is finished (and verified), call done with a short plain-language summary: what changed,
   how you checked it, and anything left over. Call done instead of just replying with text.`;

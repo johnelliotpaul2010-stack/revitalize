@@ -7,6 +7,7 @@ import { newSession, runTurn, type AgentEvents } from "./agent.ts";
 import type { LLM } from "./llm.ts";
 import { plannerPrompt } from "./prompt.ts";
 import { ADD_TASKS_SPEC, READ_ONLY, runShell, TOOL_SPECS, type Workspace } from "./tools.ts";
+import { runChecks } from "./verify.ts";
 
 export type Task = { text: string; state: " " | "x" | "!"; note?: string };
 export type LoopOptions = { goal?: string; maxTasks?: number; hours?: number; signal?: AbortSignal; events?: AgentEvents & { status?: (msg: string) => void } };
@@ -95,12 +96,31 @@ export async function runLoop(ws: Workspace, llm: LLM, o: LoopOptions) {
     say(`Task: ${next.text}`);
     const recent = state.tasks.filter((t) => t.state !== " ").slice(-8).map((t) => `- [${t.state}] ${t.text}${t.note ? " (" + t.note + ")" : ""}`).join("\n");
     const worker = newSession(ws, llm, async () => false, true);
-    const r = await runTurn(
+    let r = await runTurn(
       worker,
       `Overall goal: ${state.goal}\n\nRecent work:\n${recent || "- (none yet)"}\n\nYOUR TASK NOW: ${next.text}\n\nDo only this task, verify it works, then call done.`,
       o.events,
       { maxSteps: 50, signal: o.signal },
     );
+    // "done" is a claim. Check it with the project's own tests, and send it back (twice at most) if they fail.
+    for (let round = 0; r.status === "done" && round < 3; round++) {
+      const check = await runChecks(ws, o.signal);
+      if (check.ok) {
+        if (check.cmd) say(`Checked: ${check.cmd} passes.`);
+        break;
+      }
+      if (round === 2) {
+        r = { ...r, status: "gave_up", summary: `Tests still fail (${check.cmd}) after two fix attempts. ${r.summary}` };
+        break;
+      }
+      say(`Tests fail after that change (${check.cmd}); sending it back to fix them.`);
+      r = await runTurn(
+        worker,
+        `You called done, but the project's tests fail:\n$ ${check.cmd}\n${check.output}\n\nFind the real cause and fix it (don't delete or weaken tests). Run the tests again, then call done.`,
+        o.events,
+        { maxSteps: 30, signal: o.signal },
+      );
+    }
     if (r.status === "stopped") {
       say("Stopped in the middle of a task; it stays queued.");
       break;

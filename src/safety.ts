@@ -64,7 +64,9 @@ export function segments(cmd: string): string[] {
   return out;
 }
 
-export function judge(cmd: string): Verdict {
+export function judge(cmd: string, root?: string): Verdict {
+  // Models often write full paths to files inside the project; treat those as the relative paths they are.
+  if (root) cmd = cmd.split(root + "/").join("./").split(root).join(".");
   for (const [re, why] of BLOCK) if (re.test(cmd)) return { level: "block", reason: why };
   if (/`|\$\(/.test(cmd)) return { level: "ask", reason: "uses command substitution" };
   for (const seg of segments(cmd)) {

@@ -92,3 +92,20 @@ test("old tool output is trimmed when history gets long", () => {
   assert.ok(msgs.reduce((n, m) => n + JSON.stringify(m).length, 0) <= 160_000 + 20_000 * 6);
   assert.equal(msgs.at(-1)!.content.length, 20_000, "recent output kept");
 });
+
+test("verify: finds the project's test command", async () => {
+  const { testCommand } = await import("../src/verify.ts");
+  const d = mkdtempSync(join(tmpdir(), "cobalt-v-"));
+  assert.equal(testCommand(d), null);
+  writeFileSync(join(d, "a.test.js"), "");
+  assert.equal(testCommand(d), "node --test");
+  writeFileSync(join(d, "package.json"), JSON.stringify({ scripts: { test: 'echo "Error: no test specified" && exit 1' } }));
+  assert.equal(testCommand(d), "node --test", "npm's placeholder test script is ignored");
+  writeFileSync(join(d, "package.json"), JSON.stringify({ scripts: { test: "vitest run" } }));
+  assert.equal(testCommand(d), "npm test --silent");
+});
+
+test("commands: full paths inside the project count as inside", () => {
+  assert.equal(judge("rm -f /work/proj/todos.json", "/work/proj").level, "auto");
+  assert.equal(judge("rm -f /work/other/x", "/work/proj").level, "ask");
+});

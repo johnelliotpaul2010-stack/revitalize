@@ -254,7 +254,7 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
       case "run_command": {
         const cmd = s("command").trim();
         if (!cmd) return { ok: false, output: "Empty command.", summary: "run (empty)" };
-        const v: Verdict = judge(cmd);
+        const v: Verdict = judge(cmd, ws.root);
         if (v.level === "block") return { ok: false, output: `Blocked: this command ${v.reason}. Cobalt never runs that. Find another way, or leave it for the person and mention it in your summary.`, summary: `$ ${cmd} → blocked (${v.reason})` };
         if (v.level === "ask") {
           const yes = !ctx.continuous && (await ctx.approve("Run a command", `${cmd}\n(${v.reason})`));

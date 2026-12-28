@@ -61,6 +61,9 @@ export async function runTurn(
   for (let step = 1; step <= maxSteps; step++) {
     if (opts.signal?.aborted) return { status: "stopped", summary: "Stopped.", steps: step - 1 };
     if (compact(s.messages)) ev.notice?.("Trimmed old tool output to stay within the model's memory.");
+    if (step === maxSteps - 8) {
+      s.messages.push({ role: "user", content: `You have ${8} steps left for this task. If it already works, call done now. Otherwise finish the most important part, check it, and call done saying what's left.` });
+    }
     let reply;
     try {
       reply = await s.llm.chat(s.messages, tools, opts.signal);

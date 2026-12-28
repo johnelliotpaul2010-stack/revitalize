@@ -7,11 +7,16 @@
     "cobalt": "bin/cobalt.js"
   },
   "scripts": {
-    "test": "node --test test/*.test.ts",
-    "start": "node bin/cobalt.js"
+    "test": "tsc && node --test test/*.test.ts",
+    "start": "node bin/cobalt.js",
+    "check": "tsc"
   },
   "engines": {
     "node": ">=23.6"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
 }
