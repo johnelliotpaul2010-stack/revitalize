@@ -1,0 +1,157 @@
+// Terminal interface.
+//   cobalt                     chat about the current folder
+//   cobalt "add a login page"  do one task, then exit
+//   cobalt loop "goal"         keep working toward a goal on its own (continuous mode)
+import { createInterface } from "node:readline/promises";
+import { stdin, stdout, argv, exit } from "node:process";
+import { newSession, runTurn, type AgentEvents } from "./agent.ts";
+import { loadConfig } from "./config.ts";
+import { LLM } from "./llm.ts";
+import { runLoop } from "./loop.ts";
+import { Workspace, type ToolResult } from "./tools.ts";
+
+const tty = stdout.isTTY;
+const c = (code: string) => (s: string) => (tty ? `\x1b[${code}m${s}\x1b[0m` : s);
+const dim = c("2"), bold = c("1"), blue = c("34"), green = c("32"), red = c("31"), yellow = c("33");
+
+const HELP = `${bold("Cobalt")}: a coding agent for this folder.
+
+  cobalt                         chat: ask for changes, answer its questions
+  cobalt "task"                  do one task, then exit
+  cobalt loop "goal"             continuous: plan, build, test and commit until the goal is met
+  cobalt loop                    pick up the last continuous run where it stopped
+
+Options
+  --dir <folder>      work in another folder (default: here)
+  --model <id>        use a specific model first
+  --yes               chat mode: allow commands outside the safe list without asking
+  --max-tasks <n>     continuous: stop after n finished tasks
+  --hours <n>         continuous: stop after n hours
+
+Continuous mode only runs ordinary dev commands, stays in the folder, commits locally,
+and never pushes, publishes or deploys. Ctrl-C once stops after the current step.`;
+
+function parseArgs(args: string[]) {
+  const o: { dir: string; model?: string; yes: boolean; maxTasks?: number; hours?: number; rest: string[] } = { dir: ".", yes: false, rest: [] };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--dir") o.dir = args[++i];
+    else if (a === "--model") o.model = args[++i];
+    else if (a === "--yes" || a === "-y") o.yes = true;
+    else if (a === "--max-tasks") o.maxTasks = Number(args[++i]);
+    else if (a === "--hours") o.hours = Number(args[++i]);
+    else if (a === "-h" || a === "--help") {
+      console.log(HELP);
+      exit(0);
+    } else o.rest.push(a);
+  }
+  return o;
+}
+
+function short(args: string) {
+  try {
+    const a = JSON.parse(args);
+    return a.command ?? a.path ?? a.pattern ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function events(): AgentEvents & { status: (m: string) => void } {
+  return {
+    text: (t) => console.log("\n" + t.trim() + "\n"),
+    toolStart: (name, args) => {
+      if (name === "run_command") console.log(dim(`  $ ${short(args)}`));
+    },
+    toolEnd: (name, r: ToolResult) => {
+      if (name === "done" || name === "add_tasks") return;
+      const line = name === "run_command" ? `    ${r.summary.replace(/^.*→/, "→")}` : `  ${r.summary}`;
+      console.log(r.ok ? dim(line) : yellow(line));
+    },
+    notice: (m) => console.log(yellow("  ! " + m)),
+    status: (m) => console.log("\n" + blue("● ") + bold(m)),
+  };
+}
+
+const o = parseArgs(argv.slice(2));
+const cfg = loadConfig(o.model);
+if (!cfg.apiKey) {
+  console.error(red("No API key found.") + " Put NVIDIA_API_KEY=... in ~/.ai-keys/nvidia.env (free key from build.nvidia.com).");
+  exit(1);
+}
+let ws: Workspace;
+try {
+  ws = new Workspace(o.dir);
+} catch {
+  console.error(red(`Can't open folder ${o.dir}`));
+  exit(1);
+}
+const llm = new LLM(cfg);
+const rl = tty ? createInterface({ input: stdin, output: stdout }) : null;
+
+// Ctrl-C: first press stops the current work, second press quits.
+let ctrl = new AbortController(), presses = 0;
+const onInterrupt = () => {
+  if (++presses >= 2) exit(130);
+  console.log(yellow("\n  Stopping… (Ctrl-C again to quit now)"));
+  ctrl.abort();
+};
+process.on("SIGINT", onInterrupt);
+rl?.on("SIGINT", onInterrupt); // readline catches Ctrl-C itself while waiting for input
+
+const approve = async (what: string, detail: string) => {
+  if (o.yes) return true;
+  if (!rl) return false;
+  const a = (await rl.question(`\n${yellow("? " + what + ":")}\n  ${detail.replace(/\n/g, "\n  ")}\n  Allow? [y/N] `)).trim().toLowerCase();
+  return a === "y" || a === "yes";
+};
+
+const [first, ...more] = o.rest;
+console.log(dim(`Cobalt · ${ws.root} · ${llm.model}`));
+
+if (first === "loop") {
+  const goal = more.join(" ").trim() || undefined;
+  try {
+    const r = await runLoop(ws, llm, { goal, maxTasks: o.maxTasks, hours: o.hours, signal: ctrl.signal, events: events() });
+    console.log("\n" + bold(`Finished ${r.finished} task(s).`) + dim(" Progress: .cobalt/tasks.md · details: .cobalt/log.md · review: git log"));
+  } catch (e) {
+    console.error(red((e as Error).message));
+    exit(1);
+  }
+  exit(0);
+}
+
+const session = newSession(ws, llm, approve, false);
+const doTurn = async (text: string) => {
+  ctrl = new AbortController();
+  presses = 0;
+  const r = await runTurn(session, text, events(), { signal: ctrl.signal });
+  if (r.status === "done") console.log("\n" + green("✓ ") + r.summary + "\n");
+  else if (r.status === "gave_up") console.log("\n" + yellow("… ") + r.summary + "\n");
+  else if (r.status === "error") console.log("\n" + red("✗ ") + r.summary + "\n");
+  else if (r.status === "stopped") console.log(yellow("Stopped."));
+};
+
+if (o.rest.length) {
+  await doTurn(o.rest.join(" "));
+  rl?.close();
+  exit(0);
+}
+if (!rl) {
+  console.log(HELP);
+  exit(0);
+}
+console.log(dim('Type what you want built or changed. "exit" to quit.\n'));
+for (;;) {
+  let line: string;
+  try {
+    line = (await rl.question(bold("› "))).trim();
+  } catch {
+    break; // Ctrl-D
+  }
+  if (!line) continue;
+  if (line === "exit" || line === "quit") break;
+  await doTurn(line);
+}
+rl.close();
+exit(0);

@@ -1,0 +1,17 @@
+{
+  "name": "cobalt",
+  "version": "0.1.0",
+  "description": "A coding agent that works in your terminal (and soon your browser), on free open models.",
+  "type": "module",
+  "bin": {
+    "cobalt": "bin/cobalt.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "start": "node bin/cobalt.js"
+  },
+  "engines": {
+    "node": ">=23.6"
+  },
+  "license": "MIT"
+}

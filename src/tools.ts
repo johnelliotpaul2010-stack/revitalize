@@ -1,0 +1,280 @@
+// The agent's hands. Every path is checked to stay inside the project folder, secrets are never read,
+// and outputs are trimmed so they fit in the model's memory.
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import type { ToolSpec } from "./llm.ts";
+import { judge, type Verdict } from "./safety.ts";
+
+const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", ".next", ".turbo", ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".cobalt-scratch"]);
+const SECRET = /(^|\/)(\.env(\..*)?|.*\.pem|.*\.key|id_rsa.*|id_ed25519.*|\.npmrc|\.netrc|credentials(\.json)?|secrets?\.(json|ya?ml|toml))$/i;
+const MAX_OUT = 12_000;
+
+export type Approver = (what: string, detail: string) => Promise<boolean>;
+export type ToolResult = { ok: boolean; output: string; summary: string; done?: boolean; tasks?: string[] };
+
+export function clip(s: string, max = MAX_OUT) {
+  if (s.length <= max) return s;
+  const head = s.slice(0, Math.floor(max * 0.4)), tail = s.slice(-Math.floor(max * 0.6));
+  return `${head}\n… [${s.length - head.length - tail.length} characters cut] …\n${tail}`;
+}
+
+export class Workspace {
+  readonly root: string;
+  constructor(root: string) {
+    this.root = realpathSync(root);
+  }
+
+  /** Resolves a path given by the model; refuses anything outside the project or secret-looking. */
+  path(p: string, forWrite = false): string {
+    if (typeof p !== "string" || !p.trim()) throw new Error("A path is required.");
+    const abs = resolve(this.root, p.trim());
+    // Follow symlinks on the part that exists, so a link can't lead outside.
+    let probe = abs;
+    while (!existsSync(probe) && probe !== dirname(probe)) probe = dirname(probe);
+    const real = join(realpathSync(probe), relative(probe, abs));
+    if (real !== this.root && !real.startsWith(this.root + sep)) throw new Error(`"${p}" is outside the project folder.`);
+    const rel = relative(this.root, real);
+    if (SECRET.test(rel)) throw new Error(`"${rel}" looks like a secrets file; Cobalt doesn't open those.`);
+    if (forWrite && (rel === ".git" || rel.startsWith(".git" + sep))) throw new Error("Cobalt doesn't edit inside .git.");
+    return real;
+  }
+  rel(abs: string) {
+    return relative(this.root, abs) || ".";
+  }
+}
+
+export const TOOL_SPECS: ToolSpec[] = [
+  {
+    name: "list_files",
+    description: "List files and folders (recursively, skipping node_modules/.git/build output).",
+    parameters: { type: "object", properties: { path: { type: "string", description: "Folder, default '.'" }, depth: { type: "integer", description: "How deep, default 3" } } },
+  },
+  {
+    name: "read_file",
+    description: "Read a text file with line numbers. For big files pass start_line/end_line.",
+    parameters: { type: "object", properties: { path: { type: "string" }, start_line: { type: "integer" }, end_line: { type: "integer" } }, required: ["path"] },
+  },
+  {
+    name: "search",
+    description: "Search file contents with a regular expression. Returns file:line: text.",
+    parameters: { type: "object", properties: { pattern: { type: "string" }, path: { type: "string", description: "Folder or file, default '.'" }, ignore_case: { type: "boolean" } }, required: ["pattern"] },
+  },
+  {
+    name: "write_file",
+    description: "Create a file, or replace a whole file. Creates folders as needed.",
+    parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] },
+  },
+  {
+    name: "edit_file",
+    description: "Replace one exact piece of text in a file. old_text must appear exactly once; include enough surrounding lines to make it unique.",
+    parameters: { type: "object", properties: { path: { type: "string" }, old_text: { type: "string" }, new_text: { type: "string" } }, required: ["path", "old_text", "new_text"] },
+  },
+  {
+    name: "delete_file",
+    description: "Delete a file (not folders).",
+    parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+  },
+  {
+    name: "run_command",
+    description: "Run a shell command in the project folder and get its output and exit code. Use for tests, builds, installs, git status/diff.",
+    parameters: { type: "object", properties: { command: { type: "string" }, timeout_seconds: { type: "integer", description: "Default 120, max 600" } }, required: ["command"] },
+  },
+  {
+    name: "done",
+    description: "Finish the task. Give a short plain-language summary: what changed, how it was checked, anything left over.",
+    parameters: { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] },
+  },
+];
+
+export const ADD_TASKS_SPEC: ToolSpec = {
+  name: "add_tasks",
+  description: "Queue the next tasks toward the goal (empty list = goal is met).",
+  parameters: { type: "object", properties: { tasks: { type: "array", items: { type: "string" } } }, required: ["tasks"] },
+};
+
+export const READ_ONLY = new Set(["list_files", "read_file", "search"]);
+
+function walk(ws: Workspace, dir: string, depth: number, out: string[], limit: number) {
+  if (out.length >= limit) return;
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  } catch {
+    return;
+  }
+  for (const e of entries) {
+    if (out.length >= limit) return;
+    if (e.isDirectory()) {
+      if (SKIP_DIRS.has(e.name)) continue;
+      out.push(ws.rel(join(dir, e.name)) + "/");
+      if (depth > 1) walk(ws, join(dir, e.name), depth - 1, out, limit);
+    } else if (e.isFile()) out.push(ws.rel(join(dir, e.name)));
+  }
+}
+
+function filesUnder(ws: Workspace, start: string, out: string[], limit = 5000) {
+  if (out.length >= limit) return;
+  const st = statSync(start);
+  if (st.isFile()) return void out.push(start);
+  for (const e of readdirSync(start, { withFileTypes: true })) {
+    if (e.isDirectory() && !SKIP_DIRS.has(e.name)) filesUnder(ws, join(start, e.name), out, limit);
+    else if (e.isFile() && !SECRET.test(e.name)) out.push(join(start, e.name));
+    if (out.length >= limit) return;
+  }
+}
+
+function isText(buf: Buffer) {
+  return !buf.subarray(0, 8000).includes(0);
+}
+
+export function runShell(cmd: string, cwd: string, timeoutS: number, signal?: AbortSignal): Promise<{ code: number | null; out: string; timedOut: boolean }> {
+  return new Promise((done) => {
+    const child = spawn("/bin/sh", ["-c", cmd], { cwd, env: { ...process.env, CI: "1", FORCE_COLOR: "0", NO_COLOR: "1" }, detached: true });
+    let out = "", timedOut = false;
+    const add = (d: Buffer) => {
+      out += d.toString();
+      if (out.length > 400_000) out = out.slice(-200_000);
+    };
+    child.stdout.on("data", add);
+    child.stderr.on("data", add);
+    // Kill the whole process group, so servers started by the command don't linger.
+    const kill = () => {
+      try {
+        process.kill(-child.pid!, "SIGKILL");
+      } catch {
+        /* already gone */
+      }
+    };
+    const timer = setTimeout(() => ((timedOut = true), kill()), timeoutS * 1000);
+    signal?.addEventListener("abort", kill, { once: true });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", kill);
+      done({ code, out, timedOut });
+    });
+    child.stdin.end();
+  });
+}
+
+export type ToolContext = {
+  ws: Workspace;
+  /** Asks a person; in continuous mode this always says no. */
+  approve: Approver;
+  continuous: boolean;
+  signal?: AbortSignal;
+  /** Files read during this task: edits to unread files are refused (read first, then edit). */
+  seen: Set<string>;
+};
+
+export async function runTool(name: string, rawArgs: string, ctx: ToolContext): Promise<ToolResult> {
+  let a: Record<string, unknown>;
+  try {
+    a = rawArgs ? JSON.parse(rawArgs) : {};
+  } catch {
+    return { ok: false, output: "Arguments weren't valid JSON. Send them again as a JSON object.", summary: `${name}: bad arguments` };
+  }
+  const { ws } = ctx;
+  const s = (k: string) => (typeof a[k] === "string" ? (a[k] as string) : "");
+  try {
+    switch (name) {
+      case "list_files": {
+        const dir = ws.path(s("path") || ".");
+        const out: string[] = [];
+        walk(ws, dir, Math.min(Math.max(Number(a.depth) || 3, 1), 8), out, 500);
+        return { ok: true, output: out.length ? out.join("\n") + (out.length >= 500 ? "\n… (more not shown; list a subfolder)" : "") : "(empty)", summary: `list ${ws.rel(dir)}` };
+      }
+      case "read_file": {
+        const f = ws.path(s("path"));
+        const buf = readFileSync(f);
+        if (!isText(buf)) return { ok: false, output: "That's a binary file.", summary: `read ${ws.rel(f)} (binary)` };
+        const lines = buf.toString("utf8").split("\n");
+        const from = Math.max(1, Number(a.start_line) || 1), to = Math.min(lines.length, Number(a.end_line) || from + 799);
+        ctx.seen.add(f);
+        const body = lines.slice(from - 1, to).map((l, i) => `${String(from + i).padStart(5)}  ${l}`).join("\n");
+        const more = to < lines.length ? `\n… (${lines.length - to} more lines; read with start_line=${to + 1})` : "";
+        return { ok: true, output: clip(body + more, 40_000), summary: `read ${ws.rel(f)}${from > 1 || to < lines.length ? ` (${from}-${to})` : ""}` };
+      }
+      case "search": {
+        let re: RegExp;
+        try {
+          re = new RegExp(s("pattern"), a.ignore_case ? "i" : "");
+        } catch (e) {
+          return { ok: false, output: "Bad regular expression: " + (e as Error).message, summary: "search (bad pattern)" };
+        }
+        const files: string[] = [];
+        filesUnder(ws, ws.path(s("path") || "."), files);
+        const hits: string[] = [];
+        for (const f of files) {
+          let txt: Buffer;
+          try {
+            txt = readFileSync(f);
+          } catch {
+            continue;
+          }
+          if (txt.length > 2_000_000 || !isText(txt)) continue;
+          txt.toString("utf8").split("\n").forEach((l, i) => {
+            if (hits.length < 200 && re.test(l)) hits.push(`${ws.rel(f)}:${i + 1}: ${l.trim().slice(0, 240)}`);
+          });
+          if (hits.length >= 200) break;
+        }
+        return { ok: true, output: hits.length ? hits.join("\n") + (hits.length >= 200 ? "\n… (200 shown; narrow the search)" : "") : "No matches.", summary: `search /${s("pattern")}/ → ${hits.length}` };
+      }
+      case "write_file": {
+        const f = ws.path(s("path"), true);
+        const existed = existsSync(f);
+        if (existed && !ctx.seen.has(f)) return { ok: false, output: "That file already exists and you haven't read it. Read it first, then use edit_file (or write_file if you mean to replace it).", summary: `write ${ws.rel(f)} refused (not read)` };
+        const content = typeof a.content === "string" ? a.content : "";
+        mkdirSync(dirname(f), { recursive: true });
+        writeFileSync(f, content);
+        ctx.seen.add(f);
+        return { ok: true, output: `${existed ? "Replaced" : "Created"} ${ws.rel(f)} (${content.split("\n").length} lines).`, summary: `${existed ? "rewrite" : "create"} ${ws.rel(f)}` };
+      }
+      case "edit_file": {
+        const f = ws.path(s("path"), true);
+        if (!ctx.seen.has(f)) return { ok: false, output: "Read the file before editing it.", summary: `edit ${ws.rel(f)} refused (not read)` };
+        const old = s("old_text"), neu = typeof a.new_text === "string" ? a.new_text : "";
+        if (!old) return { ok: false, output: "old_text is empty.", summary: `edit ${ws.rel(f)}: empty old_text` };
+        const text = readFileSync(f, "utf8");
+        const count = text.split(old).length - 1;
+        if (count !== 1) {
+          return { ok: false, output: count === 0 ? "old_text wasn't found. Read the file again and copy the exact text (spaces and line breaks matter)." : `old_text appears ${count} times. Include more surrounding lines so it's unique.`, summary: `edit ${ws.rel(f)}: ${count === 0 ? "not found" : "not unique"}` };
+        }
+        writeFileSync(f, text.replace(old, () => neu));
+        const plus = neu.split("\n").length, minus = old.split("\n").length;
+        return { ok: true, output: `Edited ${ws.rel(f)}.`, summary: `edit ${ws.rel(f)} (+${plus} −${minus})` };
+      }
+      case "delete_file": {
+        const f = ws.path(s("path"), true);
+        if (!existsSync(f) || !statSync(f).isFile()) return { ok: false, output: "No such file.", summary: `delete ${ws.rel(f)}: missing` };
+        if (!ctx.continuous && !(await ctx.approve("Delete a file", ws.rel(f)))) return { ok: false, output: "The person said no to deleting it. Find another way or leave it.", summary: `delete ${ws.rel(f)} declined` };
+        rmSync(f);
+        return { ok: true, output: `Deleted ${ws.rel(f)}.`, summary: `delete ${ws.rel(f)}` };
+      }
+      case "run_command": {
+        const cmd = s("command").trim();
+        if (!cmd) return { ok: false, output: "Empty command.", summary: "run (empty)" };
+        const v: Verdict = judge(cmd);
+        if (v.level === "block") return { ok: false, output: `Blocked: this command ${v.reason}. Cobalt never runs that. Find another way, or leave it for the person and mention it in your summary.`, summary: `$ ${cmd} → blocked (${v.reason})` };
+        if (v.level === "ask") {
+          const yes = !ctx.continuous && (await ctx.approve("Run a command", `${cmd}\n(${v.reason})`));
+          if (!yes) return { ok: false, output: ctx.continuous ? `Not run: ${v.reason}, and continuous mode only runs ordinary dev commands. Use another way, or note it for the person in your summary.` : "The person said no. Use another way.", summary: `$ ${cmd} → not run (${v.reason})` };
+        }
+        const t = Math.min(Math.max(Number(a.timeout_seconds) || 120, 5), 600);
+        const r = await runShell(cmd, ws.root, t, ctx.signal);
+        const status = r.timedOut ? `timed out after ${t}s (stopped)` : `exit code ${r.code}`;
+        return { ok: !r.timedOut && r.code === 0, output: `${status}\n${clip(r.out.trim()) || "(no output)"}`, summary: `$ ${cmd.length > 80 ? cmd.slice(0, 77) + "…" : cmd} → ${r.timedOut ? "timed out" : "exit " + r.code}` };
+      }
+      case "done":
+        return { ok: true, output: "Finished.", summary: "done", done: true };
+      case "add_tasks": {
+        const tasks = Array.isArray(a.tasks) ? (a.tasks as unknown[]).filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => t.trim().replace(/\s+/g, " ").slice(0, 400)) : [];
+        return { ok: true, output: `Queued ${tasks.length} task(s).`, summary: `planned ${tasks.length} task(s)`, done: true, tasks };
+      }
+      default:
+        return { ok: false, output: `There's no tool called "${name}". Use one of: ${TOOL_SPECS.map((t) => t.name).join(", ")}.`, summary: `unknown tool ${name}` };
+    }
+  } catch (e) {
+    return { ok: false, output: (e as Error).message, summary: `${name}: ${(e as Error).message.slice(0, 80)}` };
+  }
+}
