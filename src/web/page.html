@@ -113,6 +113,16 @@
   .file b { display: inline-block; width: 22px; color: var(--accent); font-weight: 500; }
   .none { color: var(--ink3); font-size: 13px; }
   @media (max-width: 900px) { .body { grid-template-columns: 1fr; } aside { display: none; } .feed-inner, .composer { padding-left: 14px; padding-right: 14px; } }
+  .file.click { cursor: pointer; } .file.click:hover { background: var(--raise); }
+  #viewer { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
+  #viewer[hidden] { display: none; }
+  .vbox { width: min(1000px, 94vw); height: min(80vh, 900px); background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; }
+  .vhead { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .vhead .grow { flex: 1; }
+  #vdiff { margin: 0; padding: 12px 14px; overflow: auto; flex: 1; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
+  #vdiff .add { color: #7ee2a8; background: #12301f; } #vdiff .del { color: #ff9b9b; background: #3a1717; } #vdiff .hunk { color: #8fb0ff; }
+  .ask input.answer { flex: 1; min-width: 0; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+  .ask input.answer:focus { outline: none; border-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -157,10 +167,12 @@
     </div>
     <aside>
       <section><h3>Continuous goal</h3><div id="tasks"><p class="none">No goal yet. Switch to Continuous and describe what you want built.</p></div></section>
-      <section><h3>Changed files</h3><div id="changes"><p class="none">Nothing changed yet.</p></div></section>
+      <section><h3>Unsaved changes</h3><div id="changes"><p class="none">Nothing changed yet.</p></div></section>
+      <section><h3>Finished work</h3><div id="commits"><p class="none">Nothing yet.</p></div></section>
     </aside>
   </div>
 </div>
+<div id="viewer" hidden><div class="vbox"><div class="vhead"><b id="vtitle"></b><span class="grow"></span><button class="btn quiet" id="vundo">Undo</button><button class="btn quiet" id="vclose">Close</button></div><pre id="vdiff"></pre></div></div>
 <script>
 (() => {
   const token = new URLSearchParams(location.search).get("t") || "";
@@ -247,11 +259,58 @@
         if (el) { el.classList.add("answered"); el.querySelector(".row").innerHTML = `<span style="color:var(--ink3)">${d.yes ? "Allowed" : "Not allowed"}</span>`; }
         break;
       }
+      case "question": {
+        const el = add(`<b>${esc(d.question)}</b><div class="row"><input class="answer" placeholder="Your answer (or leave empty and Cobalt decides)"><button class="btn primary">Answer</button></div>`, "ask");
+        el.id = "q-" + d.id;
+        const input = el.querySelector("input"), btn = el.querySelector("button");
+        const send = () => api("/api/answer", { id: d.id, text: input.value });
+        btn.onclick = send;
+        input.onkeydown = (e) => { if (e.key === "Enter") send(); };
+        setTimeout(() => input.focus(), 50);
+        break;
+      }
+      case "answered": {
+        const el = $("q-" + d.id);
+        if (el) { el.classList.add("answered"); el.querySelector(".row").innerHTML = `<span style="color:var(--ink3)">${d.text ? esc(d.text) : "Left to Cobalt"}</span>`; }
+        break;
+      }
       case "busy": setBusy(d); break;
       case "browser": refresh(); break;
       case "cleared": list.innerHTML = ""; steps = null; add('<div class="empty"><h1>New chat</h1><p>Cobalt has forgotten the earlier conversation. The files are unchanged.</p></div>', ""); break;
     }
   }
+
+  // Diff viewer with undo. Undo needs a second click to confirm.
+  let viewing = null;
+  function colorDiff(t) {
+    return esc(t).split("\n").map((l) => /^\+(?!\+\+)/.test(l) ? `<span class="add">${l}</span>` : /^-(?!--)/.test(l) ? `<span class="del">${l}</span>` : /^@@/.test(l) ? `<span class="hunk">${l}</span>` : l).join("\n");
+  }
+  async function view(kind, id, title) {
+    viewing = { kind, id };
+    $("vtitle").textContent = title;
+    $("vdiff").textContent = "Loading…";
+    $("vundo").textContent = kind === "file" ? "Undo this file" : "Undo this task";
+    $("vundo").disabled = !!busy;
+    $("viewer").hidden = false;
+    const r = await api(`/api/diff?${kind}=${encodeURIComponent(id)}`);
+    $("vdiff").innerHTML = colorDiff(r.data.diff || r.data.error || "");
+  }
+  document.addEventListener("click", (e) => {
+    const f = e.target.closest("[data-file]"), c = e.target.closest("[data-commit]");
+    if (f) view("file", f.dataset.file, f.dataset.file);
+    if (c) view("commit", c.dataset.commit, c.textContent);
+  });
+  $("vclose").onclick = () => ($("viewer").hidden = true);
+  $("viewer").onclick = (e) => { if (e.target.id === "viewer") $("viewer").hidden = true; };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("viewer").hidden = true; });
+  $("vundo").onclick = async () => {
+    const b = $("vundo");
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Click again to undo"; setTimeout(() => { delete b.dataset.sure; }, 4000); return; }
+    delete b.dataset.sure;
+    await api("/api/undo", viewing.kind === "file" ? { file: viewing.id } : { commit: viewing.id });
+    $("viewer").hidden = true;
+    refresh();
+  };
 
   function setBusy(b) {
     busy = b;
@@ -277,7 +336,9 @@
     $("model").textContent = s.model.split("/").pop();
     $("chrome").hidden = !s.browser;
     renderTasks(s.tasks);
-    $("changes").innerHTML = s.changes === null ? '<p class="none">Not a git folder yet.</p>' : s.changes.length ? s.changes.map((l) => `<div class="file" title="${esc(l)}"><b>${esc(l.slice(0, 2).trim())}</b>${esc(l.slice(3))}</div>`).join("") : '<p class="none">Nothing changed since the last commit.</p>';
+    const label = { "??": "new", M: "changed", D: "deleted", A: "added", R: "renamed" };
+    $("changes").innerHTML = s.changes === null ? '<p class="none">Not a git folder yet.</p>' : s.changes.length ? s.changes.map((c) => `<div class="file click" data-file="${esc(c.path)}" title="See what changed"><b>${esc(label[c.status] || c.status)}</b>${esc(c.path)}</div>`).join("") : '<p class="none">Everything is saved.</p>';
+    $("commits").innerHTML = (s.commits || []).length ? s.commits.map((c) => `<div class="file click" data-commit="${esc(c.sha)}" title="See this change"><b>${esc(c.when.replace(" ago", ""))}</b>${esc(c.subject)}</div>`).join("") : '<p class="none">Nothing yet.</p>';
     if (s.busy !== busy) setBusy(s.busy);
   }
 

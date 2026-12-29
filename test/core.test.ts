@@ -166,3 +166,16 @@ test("project map lists files with their definitions; notes are saved once", asy
   remember(root, "Tests run with npm test");
   assert.equal(readMemory(root), "- Tests run with npm test");
 });
+
+test("syntax check after writing catches broken JS, TS, JSON, HTML scripts and Python", async () => {
+  const { ctx } = project();
+  const w = (path: string, content: string) => call(ctx, "write_file", { path, content });
+  assert.doesNotMatch((await w("ok.ts", "const a: number = 1;\nexport enum E { A }\n")).output, /SYNTAX/);
+  assert.match((await w("bad.js", "const ok = 1;\nfunction f( {\n")).output, /SYNTAX ERROR line \d: SyntaxError/);
+  assert.match((await w("bad.ts", "const a: number = ;\n")).output, /SYNTAX ERROR/);
+  assert.doesNotMatch((await w("m.js", "import fs from 'node:fs';\nexport const x = 1;\n")).output, /SYNTAX/);
+  assert.match((await w("bad.json", '{"a": 1,}')).output, /SYNTAX ERROR/);
+  assert.match((await w("p.html", "<p>hi</p>\n<script>\nlet x = ;\n</script>")).output, /SYNTAX ERROR in the <script> starting on line 2 \(line 2/);
+  assert.doesNotMatch((await w("ok.html", '<script type="application/ld+json">{bad}</script><script src="x.js"></script>')).output, /SYNTAX/);
+  assert.match((await w("bad.py", "def f(:\n  pass\n")).output, /SYNTAX ERROR line 1/);
+});

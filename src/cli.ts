@@ -133,7 +133,8 @@ if (first === "web") {
 } else if (first === "loop") {
   const goal = more.join(" ").trim() || undefined;
   try {
-    const r = await runLoop(ws, llm, { goal, maxTasks: o.maxTasks, hours: o.hours, signal: ctrl.signal, events: events() });
+    const ask = rl ? async (q: string) => (await rl.question(`\n${yellow("? " + q)}\n  ${dim("(Enter to let Cobalt decide)")} `)).trim() : undefined;
+    const r = await runLoop(ws, llm, { goal, maxTasks: o.maxTasks, hours: o.hours, signal: ctrl.signal, events: events(), ask });
     console.log("\n" + bold(`Finished ${r.finished} task(s).`) + dim(" Progress: .cobalt/tasks.md · details: .cobalt/log.md · review: git log"));
   } catch (e) {
     console.error(red((e as Error).message));

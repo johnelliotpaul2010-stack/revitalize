@@ -43,3 +43,34 @@ test("web: only our own page with the secret code can use it", async () => {
     await w.close();
   }
 });
+
+test("changes: list, diff and undo a file; undo a finished task with a reversing commit", async () => {
+  const { changedFiles, fileDiff, undoFile, recentCommits, undoCommit, commitDiff } = await import("../src/changes.ts");
+  const { mkdtempSync, writeFileSync, readFileSync, existsSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { execSync } = await import("node:child_process");
+  const root = mkdtempSync(join(tmpdir(), "cobalt-chg-"));
+  const sh = (c: string) => execSync(c, { cwd: root, stdio: "pipe" }).toString();
+  sh("git init -q && git config user.email t@t && git config user.name t");
+  writeFileSync(join(root, "a.txt"), "one\n");
+  sh("git add -A && git commit -qm first");
+  writeFileSync(join(root, "a.txt"), "two\n");
+  writeFileSync(join(root, "new file.txt"), "hi\n");
+  const files = await changedFiles(root);
+  assert.deepEqual(files?.map((f) => f.path).sort(), ["a.txt", "new file.txt"]);
+  assert.match(await fileDiff(root, "a.txt"), /-one\n\+two/);
+  assert.equal(await fileDiff(root, "../etc/passwd"), "That file has no unsaved changes.");
+  await undoFile(root, "a.txt");
+  await undoFile(root, "new file.txt");
+  assert.equal(readFileSync(join(root, "a.txt"), "utf8"), "one\n");
+  assert.ok(!existsSync(join(root, "new file.txt")));
+  writeFileSync(join(root, "a.txt"), "three\n");
+  sh("git commit -qam 'Task: change a'");
+  const [task] = await recentCommits(root);
+  assert.equal(task.subject, "Task: change a");
+  assert.match(await commitDiff(root, task.sha), /\+three/);
+  assert.equal(await commitDiff(root, "HEAD; rm -rf /"), "Unknown change.");
+  assert.match(await undoCommit(root, task.sha), /^Undid/);
+  assert.equal(readFileSync(join(root, "a.txt"), "utf8"), "one\n");
+});

@@ -6,12 +6,13 @@ import { join } from "node:path";
 import { newSession, runTurn, type AgentEvents } from "./agent.ts";
 import type { LLM } from "./llm.ts";
 import { plannerPrompt } from "./prompt.ts";
+import { readSpec, writeSpec, type Asker } from "./spec.ts";
 import { ADD_TASKS_SPEC, READ_ONLY, runShell, TOOL_SPECS, type Workspace } from "./tools.ts";
 import { runChecks } from "./verify.ts";
 import type { Bridge } from "./browser.ts";
 
 export type Task = { text: string; state: " " | "x" | "!"; note?: string };
-export type LoopOptions = { goal?: string; maxTasks?: number; hours?: number; signal?: AbortSignal; events?: AgentEvents & { status?: (msg: string) => void }; browser?: Bridge };
+export type LoopOptions = { goal?: string; maxTasks?: number; hours?: number; signal?: AbortSignal; events?: AgentEvents & { status?: (msg: string) => void }; browser?: Bridge; /** Asks the owner a question (web or terminal); without it, Cobalt decides and says so. */ ask?: Asker };
 
 const DIR = ".cobalt";
 
@@ -54,6 +55,20 @@ export async function runLoop(ws: Workspace, llm: LLM, o: LoopOptions) {
     say("Started a git repository here so every finished task is saved and can be undone.");
   }
 
+  let spec = readSpec(ws.root, state.goal);
+  if (!spec) {
+    say("Writing a short spec for the goal…");
+    try {
+      spec = await writeSpec(ws, llm, state.goal, { ask: o.ask, signal: o.signal, say });
+      note("Spec written: .cobalt/spec.md");
+      say("Spec saved to .cobalt/spec.md.");
+    } catch (e) {
+      if (o.signal?.aborted) return { finished: 0, tasks: state.tasks };
+      say(`Couldn't write a spec (${(e as Error).message.slice(0, 100)}); planning from the goal alone.`);
+    }
+  }
+  const specText = spec ? `\n\nSPEC (follow it):\n${spec.slice(0, 6000)}` : "";
+
   const deadline = o.hours ? Date.now() + o.hours * 3600_000 : Infinity;
   let finished = 0, emptyPlans = 0;
   while (!o.signal?.aborted) {
@@ -71,7 +86,7 @@ export async function runLoop(ws: Workspace, llm: LLM, o: LoopOptions) {
       const planner = newSession(ws, llm, async () => false, true);
       const r = await runTurn(
         planner,
-        plannerPrompt(state.goal, state.tasks.filter((t) => t.state === "x").map((t) => t.text).slice(-30), [], state.tasks.filter((t) => t.state === "!").map((t) => `${t.text} (${t.note ?? "unfinished"})`).slice(-10)),
+        plannerPrompt(state.goal, state.tasks.filter((t) => t.state === "x").map((t) => t.text).slice(-30), [], state.tasks.filter((t) => t.state === "!").map((t) => `${t.text} (${t.note ?? "unfinished"})`).slice(-10)) + specText,
         o.events,
         { maxSteps: 15, signal: o.signal, tools: [...TOOL_SPECS.filter((t) => READ_ONLY.has(t.name)), ADD_TASKS_SPEC] },
       );
@@ -99,7 +114,7 @@ export async function runLoop(ws: Workspace, llm: LLM, o: LoopOptions) {
     const worker = newSession(ws, llm, async () => false, true, o.browser);
     let r = await runTurn(
       worker,
-      `Overall goal: ${state.goal}\n\nRecent work:\n${recent || "- (none yet)"}\n\nYOUR TASK NOW: ${next.text}\n\nDo only this task, verify it works, then call done.`,
+      `Overall goal: ${state.goal}\n\nRecent work:\n${recent || "- (none yet)"}\n\nYOUR TASK NOW: ${next.text}\n\nDo only this task, verify it works, then call done.${specText}`,
       o.events,
       { maxSteps: 50, signal: o.signal },
     );

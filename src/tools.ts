@@ -9,6 +9,7 @@ import { asPageData, BROWSER_TOOLS, checkUrl, isLocal, type Bridge } from "./bro
 import { shellCommand } from "./sandbox.ts";
 import type { Processes } from "./processes.ts";
 import { remember } from "./repomap.ts";
+import { syntaxError } from "./syntax.ts";
 
 const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", ".next", ".turbo", ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".cobalt-scratch"]);
 const SECRET = /(^|\/)(\.env(\..*)?|.*\.pem|.*\.key|id_rsa.*|id_ed25519.*|\.npmrc|\.netrc|credentials(\.json)?|secrets?\.(json|ya?ml|toml))$/i;
@@ -229,6 +230,12 @@ on ${page.url}`))) return { ok: false, output: "The person said no.", summary: `
   return { ok: r.ok, output: r.ok ? asPageData(r.output) : r.output, summary: `${label}${r.ok ? "" : " → " + r.output.slice(0, 60)}` };
 }
 
+async function checked(path: string, text: string, r: ToolResult): Promise<ToolResult> {
+  const err = await syntaxError(path, text);
+  if (!err) return r;
+  return { ...r, output: `${r.output}\nSYNTAX ERROR ${err}. The file is saved but broken: fix it now.`, summary: r.summary + " ⚠ syntax error" };
+}
+
 export async function runTool(name: string, rawArgs: string, ctx: ToolContext): Promise<ToolResult> {
   let a: Record<string, unknown>;
   try {
@@ -290,7 +297,7 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
         mkdirSync(dirname(f), { recursive: true });
         writeFileSync(f, content);
         ctx.seen.add(f);
-        return { ok: true, output: `${existed ? "Replaced" : "Created"} ${ws.rel(f)} (${content.split("\n").length} lines).`, summary: `${existed ? "rewrite" : "create"} ${ws.rel(f)}` };
+        return checked(f, content, { ok: true, output: `${existed ? "Replaced" : "Created"} ${ws.rel(f)} (${content.split("\n").length} lines).`, summary: `${existed ? "rewrite" : "create"} ${ws.rel(f)}` });
       }
       case "edit_file": {
         const f = ws.path(s("path"), true);
@@ -302,9 +309,10 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
         if (count !== 1) {
           return { ok: false, output: count === 0 ? "old_text wasn't found. Read the file again and copy the exact text (spaces and line breaks matter)." : `old_text appears ${count} times. Include more surrounding lines so it's unique.`, summary: `edit ${ws.rel(f)}: ${count === 0 ? "not found" : "not unique"}` };
         }
-        writeFileSync(f, text.replace(old, () => neu));
+        const updated = text.replace(old, () => neu);
+        writeFileSync(f, updated);
         const plus = neu.split("\n").length, minus = old.split("\n").length;
-        return { ok: true, output: `Edited ${ws.rel(f)}.`, summary: `edit ${ws.rel(f)} (+${plus} −${minus})` };
+        return checked(f, updated, { ok: true, output: `Edited ${ws.rel(f)}.`, summary: `edit ${ws.rel(f)} (+${plus} −${minus})` });
       }
       case "delete_file": {
         const f = ws.path(s("path"), true);

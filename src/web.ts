@@ -9,8 +9,9 @@ import { fileURLToPath } from "node:url";
 import { newSession, runTurn, type AgentEvents, type Session } from "./agent.ts";
 import type { LLM } from "./llm.ts";
 import { parseTasks, runLoop } from "./loop.ts";
-import { runShell, type ToolResult, type Workspace } from "./tools.ts";
+import type { ToolResult, Workspace } from "./tools.ts";
 import { Bridge } from "./browser.ts";
+import { changedFiles, commitDiff, fileDiff, recentCommits, undoCommit, undoFile } from "./changes.ts";
 
 type Client = ServerResponse;
 const PAGE = join(dirname(fileURLToPath(import.meta.url)), "web", "page.html");
@@ -36,6 +37,15 @@ export async function startWeb(ws: Workspace, llm: LLM, port: number, opts: { ye
       send("approve", { id, what, detail });
     });
 
+  // Questions before a goal starts: shown as a card with a text box.
+  const answers = new Map<string, (text: string) => void>();
+  const ask = (question: string) =>
+    new Promise<string>((resolve) => {
+      const id = randomBytes(6).toString("hex");
+      answers.set(id, resolve);
+      send("question", { id, question });
+    });
+
   const bridge = new Bridge();
   let session: Session = newSession(ws, llm, approve, false, bridge);
   let busy: null | "chat" | "loop" = null;
@@ -52,8 +62,8 @@ export async function startWeb(ws: Workspace, llm: LLM, port: number, opts: { ye
   async function state() {
     const tasksFile = join(ws.root, ".cobalt", "tasks.md");
     const tasks = existsSync(tasksFile) ? parseTasks(readFileSync(tasksFile, "utf8")) : { goal: "", tasks: [] };
-    const g = await runShell("git status --short", ws.root, 10);
-    return { root: ws.root, model: llm.model, busy, browser: bridge.connected, tasks, changes: g.code === 0 ? g.out.trim().split("\n").filter(Boolean).slice(0, 200) : null };
+    const [changes, commits] = await Promise.all([changedFiles(ws.root), recentCommits(ws.root)]);
+    return { root: ws.root, model: llm.model, busy, browser: bridge.connected, tasks, changes, commits };
   }
 
   const server = createServer(async (req, res) => {
@@ -90,6 +100,10 @@ export async function startWeb(ws: Workspace, llm: LLM, port: number, opts: { ye
       return;
     }
     if (url.pathname === "/api/state" && req.method === "GET") return json(res, 200, await state());
+    if (url.pathname === "/api/diff" && req.method === "GET") {
+      const file = url.searchParams.get("file"), commit = url.searchParams.get("commit");
+      return json(res, 200, { diff: file ? await fileDiff(ws.root, file) : commit ? await commitDiff(ws.root, commit) : "" });
+    }
     // Chrome extension: long-poll for the next browser action, then post its result.
     if (url.pathname === "/api/browser/next" && req.method === "GET") {
       const wasConnected = bridge.connected;
@@ -126,7 +140,7 @@ export async function startWeb(ws: Workspace, llm: LLM, port: number, opts: { ye
       send("busy", busy);
       json(res, 202, { ok: true });
       try {
-        const r = await runLoop(ws, llm, { goal: goal || undefined, maxTasks, hours, signal: ctrl.signal, events, browser: bridge });
+        const r = await runLoop(ws, llm, { goal: goal || undefined, maxTasks, hours, signal: ctrl.signal, events, browser: bridge, ask });
         send("status", `Finished ${r.finished} task(s).`);
       } catch (e) {
         send("error", (e as Error).message);
@@ -143,6 +157,23 @@ export async function startWeb(ws: Workspace, llm: LLM, port: number, opts: { ye
       ctrl.abort();
       for (const [, resolve] of waiting) resolve(false);
       waiting.clear();
+      for (const fn of answers.values()) fn("");
+      answers.clear();
+      return json(res, 200, { ok: true });
+    }
+    if (url.pathname === "/api/undo") {
+      if (busy) return json(res, 409, { error: "Stop the current work first." });
+      const msg = body.file ? await undoFile(ws.root, String(body.file)) : body.commit ? await undoCommit(ws.root, String(body.commit)) : "Nothing to undo.";
+      send("notice", msg);
+      return json(res, 200, { ok: true, message: msg });
+    }
+    if (url.pathname === "/api/answer") {
+      const fn = answers.get(String(body.id));
+      if (!fn) return json(res, 404, { error: "That question was already answered." });
+      answers.delete(String(body.id));
+      const text = String(body.text ?? "").slice(0, 2000);
+      fn(text);
+      send("answered", { id: body.id, text });
       return json(res, 200, { ok: true });
     }
     if (url.pathname === "/api/approve") {
