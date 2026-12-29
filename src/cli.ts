@@ -18,6 +18,10 @@ import { homedir } from "node:os";
 import { join as joinP } from "node:path";
 import { spawn } from "node:child_process";
 import { Workspace, type ToolResult } from "./tools.ts";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { version } = require("../package.json");
 
 const tty = stdout.isTTY;
 const c = (code: string) => (s: string) => (tty ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -38,6 +42,7 @@ const HELP = `${bold("Omega")}: a coding agent for this folder.
   omega review                  review your unsaved changes (or this branch) for bugs
   omega review 42               review GitHub pull request #42 (needs the gh tool)
   omega review <branch|commit>  review a branch or commit
+  omega version                 print the Omega version (also --version, -v)
 
 Options
   --dir <folder>      work in another folder (default: here)
@@ -66,6 +71,9 @@ function parseArgs(args: string[]) {
     else if (a === "--comment") o.comment = true;
     else if (a === "-h" || a === "--help") {
       console.log(HELP);
+      exit(0);
+    } else if (a === "version" || a === "--version" || a === "-v") {
+      console.log(`omega-ai ${version}`);
       exit(0);
     } else o.rest.push(a);
   }

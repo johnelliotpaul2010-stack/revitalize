@@ -275,3 +275,25 @@ test("guessed tool names from other agents still work", async () => {
   assert.match((await runTool("cat", JSON.stringify({ path: "a.txt" }), ctx)).output, /hi/);
   assert.match((await runTool("shell", JSON.stringify({ cmd: "echo works" }), ctx)).output, /works/);
 });
+
+test("version command prints omega-ai with version from package.json", async () => {
+  const { execSync } = await import("node:child_process");
+  const { join } = await import("node:path");
+  const { version } = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8"));
+
+  // Test 'version' command
+  const out1 = execSync("node bin/omega.js version", { encoding: "utf8" }).trim();
+  assert.equal(out1, `omega-ai ${version}`);
+
+  // Test '--version' flag
+  const out2 = execSync("node bin/omega.js --version", { encoding: "utf8" }).trim();
+  assert.equal(out2, `omega-ai ${version}`);
+
+  // Test '-v' flag
+  const out3 = execSync("node bin/omega.js -v", { encoding: "utf8" }).trim();
+  assert.equal(out3, `omega-ai ${version}`);
+
+  // Test that --help mentions version
+  const help = execSync("node bin/omega.js --help", { encoding: "utf8" });
+  assert.match(help, /version/);
+});

@@ -103,3 +103,7 @@ Models are tried in order and it switches when one is busy. Set your own with `-
 Tests: `npm test`.
 
 `scripts/chrome-with-extension.mjs` starts a separate test Chrome with the extension loaded, for end-to-end checks.
+
+## Owner
+
+Omega AI is owned by johnelliotpaul2010@gmail.com. CEO: John Elliot Paul Bumpaca.
