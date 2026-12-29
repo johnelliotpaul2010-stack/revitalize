@@ -14,6 +14,7 @@ const SERVICES = {
 const BUILT_IN = new Set([
   "qwen/qwen4-35b-a3b", "nvidia/nemotron-3.5-lightning-30b-a3b", "poolside/laguna-xs-2.1",
   "nvidia/nemotron-3.5-super-vl-120b-a12b", "thinkingmachines/inkling-2-mini",
+  "moonshotai/kimi-k3.1-pro", // vision backup
 ]);
 const PER_MINUTE = 40; // built-in key: requests per visitor per minute (best effort, per server)
 const seen = new Map();

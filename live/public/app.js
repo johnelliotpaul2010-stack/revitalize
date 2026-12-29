@@ -18,13 +18,21 @@
   // NVIDIA models are built in (the site's own key); other services need the visitor's key.
   const team = () => { const k = keys(); return TEAM.filter(([s]) => s === "nvidia" || k[s]); };
   const rest = new Map(); // model -> resting until
+  const speed = new Map(JSON.parse(localStorage.getItem("omega-speed") || "[]")); // model -> chars per second (smoothed)
+  function noteSpeed(model, chars, ms) {
+    if (chars < 200 || ms < 500) return;
+    const cps = chars / (ms / 1000), old = speed.get(model);
+    speed.set(model, old ? old * 0.6 + cps * 0.4 : cps);
+    localStorage.setItem("omega-speed", JSON.stringify([...speed]));
+  }
   let lead = 0;
 
   async function once(service, model, messages, tools, outer, claim, onDelta, onTool) {
     // A model that goes quiet for a minute is dropped so another can take over.
     const quiet = new AbortController();
-    let idle = setTimeout(() => quiet.abort(), 60000);
-    const alive = () => { clearTimeout(idle); idle = setTimeout(() => quiet.abort(), 60000); };
+    let idle = setTimeout(() => quiet.abort(), 45000);
+    const alive = () => { clearTimeout(idle); idle = setTimeout(() => quiet.abort(), 45000); };
+    const started = Date.now();
     const signal = AbortSignal.any([outer, quiet.signal]);
     try { return await stream(); } catch (e) { if (quiet.signal.aborted && !outer.aborted) throw new Error(`${model.split("/").pop()} went quiet`); throw e; } finally { clearTimeout(idle); }
     async function stream() {
@@ -69,6 +77,7 @@
     if (!calls.length) for (const m of text.matchAll(/<tool_call>\s*(\{[\s\S]*?\})\s*<\/tool_call>/g)) {
       try { const j = JSON.parse(m[1]); calls.push({ name: j.name, args: typeof j.arguments === "string" ? j.arguments : JSON.stringify(j.arguments || {}) }); } catch {}
     }
+    noteSpeed(model, text.length + calls.reduce((n, c) => n + (c ? c.args.length : 0), 0), Date.now() - started);
     text = text.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/<tool_call>[\s\S]*?<\/tool_call>/g, "").trim();
     return { text, calls: calls.filter((c) => c && c.name).map((c, i) => ({ id: c.id || `c${Date.now()}${i}`, name: c.name, args: c.args || "{}" })), model };
     }
@@ -79,7 +88,8 @@
     if (!all.length) throw new Error("NO_KEY");
     for (let round = 0; round < 4; round++) {
       const now = Date.now();
-      const order = [...all.slice(lead), ...all.slice(0, lead)].sort((a, b) => ((rest.get(a[1]) || 0) > now) - ((rest.get(b[1]) || 0) > now));
+      // Fastest measured writers first (unmeasured ones keep their place), resting ones last.
+      const order = [...all].map((m, i) => [m, i]).sort(([a, ia], [b, ib]) => (((rest.get(a[1]) || 0) > now) - ((rest.get(b[1]) || 0) > now)) || ((speed.get(b[1]) || 0) - (speed.get(a[1]) || 0)) || ia - ib).map(([m]) => m);
       try {
         return await new Promise((resolve, reject) => {
           let next = 0, running = 0, winner = null, settled = false;
@@ -132,7 +142,7 @@
     { name: "web_search", description: "Search the internet. Returns titles, addresses and snippets. Use it for research, current facts, docs and examples.", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
     { name: "read_webpage", description: "Read a public web page as plain text (articles, docs, references). Use after web_search to get details.", parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } },
     { name: "create_artifact", description: "Show a standalone piece of work right in the chat: a document or report (markdown), an interactive page, chart, calculator or mini-app (html, self-contained, CDNs allowed), a diagram (mermaid), an image (svg), or a code snippet (code). Give the same id to update an existing artifact. Use for things the person wants to look at or use, not for project files.", parameters: { type: "object", properties: { id: { type: "string", description: "short-kebab-id; reuse it to update" }, title: { type: "string" }, kind: { type: "string", enum: ["markdown", "html", "mermaid", "svg", "code"] }, content: { type: "string" }, language: { type: "string", description: "for kind=code" } }, required: ["id", "title", "kind", "content"] } },
-    { name: "run_code", description: "Run JavaScript or Python (real Python in the browser, with numpy/pandas available on request) and get the printed output. Use for calculations, data work, trying out logic or testing functions.", parameters: { type: "object", properties: { language: { type: "string", enum: ["javascript", "python"] }, code: { type: "string" }, packages: { type: "array", items: { type: "string" }, description: "Python packages to load first, e.g. numpy, pandas" } }, required: ["language", "code"] } },
+    { name: "run_code", description: "Run JavaScript or Python (real Python in the browser, with numpy/pandas available on request) and get the printed output. Use for calculations, data work, trying out logic or testing pure functions. There is NO page, DOM or canvas here: to test a project page use check_page and look_at_page instead.", parameters: { type: "object", properties: { language: { type: "string", enum: ["javascript", "python"] }, code: { type: "string" }, packages: { type: "array", items: { type: "string" }, description: "Python packages to load first, e.g. numpy, pandas" } }, required: ["language", "code"] } },
     { name: "add_package", description: "Add an npm package to the project (like npm install): adds it to index.html's import map so app code can `import x from \"name\"` in a <script type=\"module\">.", parameters: { type: "object", properties: { name: { type: "string" }, version: { type: "string" } }, required: ["name"] } },
     { name: "look_at_page", description: "Take a picture of a project page as it really looks and have a vision model describe it or answer a question (layout, colors, overlap, readability). Use to check the look after building.", parameters: { type: "object", properties: { path: { type: "string" }, question: { type: "string" }, width: { type: "number", description: "viewport width, e.g. 390 for a phone; default 1280" } } } },
     { name: "plan", description: "Show or update the step-by-step checklist for a bigger job. Call at the start of anything with several parts, then again as steps finish.", parameters: { type: "object", properties: { steps: { type: "array", items: { type: "object", properties: { text: { type: "string" }, done: { type: "boolean" } }, required: ["text"] } } }, required: ["steps"] } },
@@ -209,10 +219,12 @@
       case "look_at_page": {
         const page = clean(a.path) || "index.html";
         if (f[page] == null) return { ok: false, out: `No ${page}.`, sum: `look ${page}: missing` };
-        const shot = await snapshot(page, Number(a.width) || 1280);
-        if (!shot) return { ok: false, out: "Couldn't take a picture of the page (it may still be loading). Use check_page instead.", sum: `look ${page}: no picture` };
-        const said = await see(shot, String(a.question || "Describe how this page looks: layout, colors, text, anything broken, overlapping, cut off or hard to read."));
-        return { ok: true, out: said, sum: `look ${page}${Number(a.width) < 600 ? " (phone)" : ""}` };
+        const w = Number(a.width) || 1280;
+        const shot = await snapshot(page, w);
+        const said = shot.image ? await see(shot.image, String(a.question || "Describe how this page looks: layout, colors, text, anything broken, overlapping, cut off or hard to read.")) : "";
+        const vision = said && !/unavailable/.test(said) ? `What it looks like (vision model):\n${said}` : "(The vision model is unavailable right now, so this is the measured layout only.)";
+        const problems = shot.report && !/^No layout problems/.test(shot.report);
+        return { ok: true, out: `Measured layout at ${w}px wide:\n${shot.report || "(no layout report)"}\n\n${vision}`, sum: `look ${page}${w < 600 ? " (phone)" : ""}${problems ? " → issues" : " ✓"}` };
       }
       case "plan": {
         project.plan = (a.steps || []).map((x) => ({ text: String(x.text || x), done: !!x.done }));
@@ -357,7 +369,7 @@ ${probe ? `window.addEventListener("load",function(){setTimeout(function(){paren
     });
   }
 
-  // A picture of a page: drawn inside the walled-off frame with html2canvas, then shown to a vision model.
+  // A picture of a page: drawn inside the walled-off frame, then shown to a vision model.
   function snapshot(page, width) {
     return new Promise((resolve) => {
       const id = Math.random().toString(36).slice(2);
@@ -365,16 +377,19 @@ ${probe ? `window.addEventListener("load",function(){setTimeout(function(){paren
       frame.setAttribute("sandbox", "allow-scripts");
       frame.style.cssText = `position:fixed;left:-99999px;top:0;width:${width}px;height:${Math.round(width < 600 ? width * 2.1 : width * 0.62)}px`;
       const done = (r) => { clearTimeout(t); removeEventListener("message", on); frame.remove(); resolve(r); };
-      const on = (e) => { if (e.source === frame.contentWindow && e.data?.snapId === id) done(e.data.image || null); };
+      let report = "";
+      const on = (e) => { if (e.source !== frame.contentWindow || e.data?.snapId !== id) return; if (e.data.report) { report = e.data.report; return; } done({ image: e.data.image || null, report }); };
       addEventListener("message", on);
-      const t = setTimeout(() => done(null), 25000);
-      const grab = `<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></` + `script><script>addEventListener("load",()=>setTimeout(async()=>{try{const c=await html2canvas(document.body,{useCORS:true,logging:false,width:innerWidth,height:innerHeight,windowWidth:innerWidth,windowHeight:innerHeight,scale:${width < 600 ? 1 : 0.75}});parent.postMessage({snapId:${JSON.stringify(id)},image:c.toDataURL("image/jpeg",0.8)},"*")}catch(e){parent.postMessage({snapId:${JSON.stringify(id)}},"*")}},900))</` + `script>`;
+      const t = setTimeout(() => done({ image: null, report }), 25000);
+      // html-to-image draws through SVG, which works inside a walled-off frame (html2canvas doesn't).
+      const audit = `function audit(){const W=innerWidth,H=innerHeight,out=[];const de=document.documentElement;if(de.scrollWidth>W+2)out.push("Page is wider than the screen ("+de.scrollWidth+"px vs "+W+"px): something sticks out sideways.");const els=[...document.body.querySelectorAll("*")].filter(e=>{const s=getComputedStyle(e);return s.display!=="none"&&s.visibility!=="hidden"&&+s.opacity>0.05});const lum=c=>{const m=c.match(/[\\d.]+/g);if(!m)return null;const [r,g,b]=m.slice(0,3).map(v=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)});return 0.2126*r+0.7152*g+0.0722*b};const bgOf=e=>{for(let x=e;x;x=x.parentElement){const b=getComputedStyle(x).backgroundColor;if(b&&!/rgba\\(0, 0, 0, 0\\)|transparent/.test(b))return b}return "rgb(255,255,255)"};let small=0,lowc=[],wide=[],tiny=[],broken=0;const texts=[];for(const e of els){const r=e.getBoundingClientRect();if(!r.width||!r.height)continue;if(r.right>W+4&&getComputedStyle(e).position!=="fixed")wide.push(e.tagName.toLowerCase()+(e.className&&typeof e.className==="string"?"."+e.className.split(" ")[0]:""));const own=[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim());if(own){const s=getComputedStyle(e);if(parseFloat(s.fontSize)<11)small++;const a=lum(s.color),b=lum(bgOf(e));if(a!=null&&b!=null){const ratio=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);if(ratio<3&&lowc.length<4)lowc.push(JSON.stringify(e.textContent.trim().slice(0,30))+" (contrast "+ratio.toFixed(1)+")")}if(r.top<H*1.5)texts.push([e,r])}if(W<600&&/^(BUTTON|A|INPUT|SELECT)$/.test(e.tagName)&&(r.height<32||r.width<32)&&tiny.length<4)tiny.push((e.innerText||e.value||e.tagName).trim().slice(0,20)||e.tagName);if(e.tagName==="IMG"&&e.complete&&!e.naturalWidth)broken++}let overlaps=[];for(let i=0;i<texts.length&&overlaps.length<3;i++)for(let j=i+1;j<texts.length&&overlaps.length<3;j++){const [e1,a]=texts[i],[e2,b]=texts[j];if(e1.contains(e2)||e2.contains(e1))continue;const ox=Math.min(a.right,b.right)-Math.max(a.left,b.left),oy=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);if(ox>6&&oy>6)overlaps.push(JSON.stringify(e1.textContent.trim().slice(0,20))+" overlaps "+JSON.stringify(e2.textContent.trim().slice(0,20)))}if(wide.length)out.push("Sticking out past the right edge: "+[...new Set(wide)].slice(0,5).join(", "));if(overlaps.length)out.push("Overlapping text: "+overlaps.join("; "));if(small)out.push(small+" text element(s) smaller than 11px.");if(lowc.length)out.push("Hard to read (low contrast): "+lowc.join(", "));if(tiny.length)out.push("Too small to tap on a phone: "+tiny.join(", "));if(broken)out.push(broken+" image(s) failed to load.");const vis=(document.body.innerText||"").trim();if(!vis)out.push("The page shows no text at all.");return (out.length?out.join("\\n"):"No layout problems found (no sideways overflow, overlaps, tiny text, low contrast or broken images).")+"\\nVisible text starts: "+JSON.stringify(vis.slice(0,200))}`;
+      const grab = `<script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"></` + `script><script>${audit};addEventListener("load",()=>setTimeout(async()=>{let report="";try{report=audit()}catch(e){report="(layout check failed: "+e+")"}parent.postMessage({snapId:${JSON.stringify(id)},report},"*");try{const bg=getComputedStyle(document.body).backgroundColor;const u=await htmlToImage.toJpeg(document.documentElement,{quality:0.8,width:innerWidth,height:innerHeight,canvasWidth:${width < 600 ? "innerWidth" : "Math.round(innerWidth*0.75)"},canvasHeight:${width < 600 ? "innerHeight" : "Math.round(innerHeight*0.75)"},backgroundColor:bg&&bg!=="rgba(0, 0, 0, 0)"?bg:"#ffffff"});parent.postMessage({snapId:${JSON.stringify(id)},image:u},"*")}catch(e){parent.postMessage({snapId:${JSON.stringify(id)},error:String(e)},"*")}},1200))</` + `script>`;
       const html = bundle(page);
       frame.srcdoc = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, grab + "</body>") : html + grab;
       document.body.appendChild(frame);
     });
   }
-  const VISION = [["nvidia", "nvidia/nemotron-3.5-super-vl-120b-a12b"], ["nvidia", "qwen/qwen4-35b-a3b"]];
+  const VISION = [["nvidia", "nvidia/nemotron-3.5-super-vl-120b-a12b"], ["nvidia", "qwen/qwen4-35b-a3b"], ["nvidia", "moonshotai/kimi-k3.1-pro"]];
   async function see(image, question) {
     for (const [svc, model] of VISION) {
       try {
@@ -488,6 +503,7 @@ How you work:
 1. Understand the request. If it's a quick question, just answer.
 2. Plan briefly, then build it fully: index.html first, with separate style.css and app.js when the project is more than tiny.
 3. Make it look great: modern layout, good spacing and typography, responsive on phones, accessible, real content (no lorem ipsum).
+   Keep files lean (no giant boilerplate or repeated CSS) so they write fast; write all files of a step in ONE reply (several tool calls at once).
 4. Check your work: after writing, call check_page and fix every JavaScript error it reports; then look_at_page (desktop and phone) and fix anything that looks wrong. For research, check facts against more than one source.
 For bigger jobs, call plan first with a short checklist and update it as you go; keep working until every step is done.
 5. Small, correct edits for changes (edit_file with exact text; read the file first). Never leave broken code.
