@@ -1,0 +1,8 @@
+name = "omega-ai"
+pages_build_output_dir = "public"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "omega-ai-accounts"
+database_id = "913fe29b-b7c1-4974-add8-7e6d111d9657"
