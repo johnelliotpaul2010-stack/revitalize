@@ -10,13 +10,13 @@ export type Config = {
   models: string[];
 };
 
-// Picked by testing tool use on NVIDIA's free catalog (2026-12-29): Lightning answered in ~5s,
-// Qwen 4 and Laguna (a coding model) were right but slow; the big ones were too busy that day.
+// Benchmarked on NVIDIA's free catalog (2026-12-29, "write slugify via a tool call, then run 4 checks"):
+// Laguna (a coding model) 2-6s, Qwen 4 2-6s, Lightning ~13s, all 4/4 correct; the big ones were too busy.
 // Override with --model or COBALT_MODEL.
 export const DEFAULT_MODELS = [
-  "nvidia/nemotron-3.5-lightning-30b-a3b",
-  "qwen/qwen4-35b-a3b",
   "poolside/laguna-xs-2.1",
+  "qwen/qwen4-35b-a3b",
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
   "moonshotai/kimi-k3.1-pro",
   "z-ai/glm-5.3-flash",
 ];

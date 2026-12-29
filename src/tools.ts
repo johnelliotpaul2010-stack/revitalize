@@ -8,6 +8,7 @@ import { judge, type Verdict } from "./safety.ts";
 import { asPageData, BROWSER_TOOLS, checkUrl, isLocal, type Bridge } from "./browser.ts";
 import { shellCommand } from "./sandbox.ts";
 import type { Processes } from "./processes.ts";
+import { remember } from "./repomap.ts";
 
 const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", ".next", ".turbo", ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".cobalt-scratch"]);
 const SECRET = /(^|\/)(\.env(\..*)?|.*\.pem|.*\.key|id_rsa.*|id_ed25519.*|\.npmrc|\.netrc|credentials(\.json)?|secrets?\.(json|ya?ml|toml))$/i;
@@ -99,6 +100,11 @@ export const TOOL_SPECS: ToolSpec[] = [
     parameters: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
   },
   {
+    name: "remember",
+    description: "Save a short lasting note about this project for future tasks (how to test it, a gotcha, a convention).",
+    parameters: { type: "object", properties: { note: { type: "string" } }, required: ["note"] },
+  },
+  {
     name: "done",
     description: "Finish the task. Give a short plain-language summary: what changed, how it was checked, anything left over.",
     parameters: { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] },
@@ -112,6 +118,8 @@ export const ADD_TASKS_SPEC: ToolSpec = {
 };
 
 export const READ_ONLY = new Set(["list_files", "read_file", "search"]);
+/** Tools that only look, so several can run at the same time. */
+export const PARALLEL_SAFE = new Set(["list_files", "read_file", "search", "process_output", "remember"]);
 
 function walk(ws: Workspace, dir: string, depth: number, out: string[], limit: number) {
   if (out.length >= limit) return;
@@ -336,6 +344,10 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
       case "stop_process": {
         const stopped = ctx.procs?.stop(s("name")) ?? false;
         return { ok: stopped, output: stopped ? `Stopped ${s("name")}.` : `No background program called "${s("name")}".`, summary: `stop ${s("name")}` };
+      }
+      case "remember": {
+        const okSaved = remember(ws.root, s("note"));
+        return { ok: okSaved, output: okSaved ? "Saved to .cobalt/memory.md." : "Empty note.", summary: "remember: " + s("note").slice(0, 60) };
       }
       case "done":
         return { ok: true, output: "Finished.", summary: "done", done: true };

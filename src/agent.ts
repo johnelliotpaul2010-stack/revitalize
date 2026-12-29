@@ -2,7 +2,8 @@
 import { platform, release } from "node:os";
 import type { LLM, Message, ToolSpec } from "./llm.ts";
 import { systemPrompt } from "./prompt.ts";
-import { runTool, TOOL_SPECS, type Approver, type ToolResult, type Workspace } from "./tools.ts";
+import { PARALLEL_SAFE, runTool, TOOL_SPECS, type Approver, type ToolResult, type Workspace } from "./tools.ts";
+import { readMemory, repoMap } from "./repomap.ts";
 import { BROWSER_SPECS, type Bridge } from "./browser.ts";
 import { Processes } from "./processes.ts";
 
@@ -32,9 +33,13 @@ export type Session = {
   procs: Processes;
 };
 
-export function newSession(ws: Workspace, llm: LLM, approve: Approver, continuous: boolean, browser?: Bridge): Session {
+function instructions(s: Pick<Session, "ws" | "continuous" | "browser">) {
   const os = `${platform() === "darwin" ? "macOS" : platform()} ${release()}`;
-  return { ws, llm, approve, continuous, browser, page: { url: "" }, procs: new Processes(), messages: [{ role: "system", content: systemPrompt({ root: ws.root, continuous, os, browser: !!browser }) }] };
+  return systemPrompt({ root: s.ws.root, continuous: s.continuous, os, browser: !!s.browser, map: repoMap(s.ws.root), memory: readMemory(s.ws.root) });
+}
+
+export function newSession(ws: Workspace, llm: LLM, approve: Approver, continuous: boolean, browser?: Bridge): Session {
+  return { ws, llm, approve, continuous, browser, page: { url: "" }, procs: new Processes(), messages: [{ role: "system", content: instructions({ ws, continuous, browser }) }] };
 }
 
 /** Old tool outputs are the bulk of the context. Shrink the oldest ones once the history gets long. */
@@ -60,6 +65,8 @@ export async function runTurn(
 ): Promise<RunResult> {
   const tools = opts.tools ?? (s.browser ? [...TOOL_SPECS, ...BROWSER_SPECS] : TOOL_SPECS);
   const maxSteps = opts.maxSteps ?? 60;
+  // Fresh map and notes for every turn: earlier turns may have added files.
+  s.messages[0] = { role: "system", content: instructions(s) };
   s.messages.push({ role: "user", content: userText });
   s.llm.onNotice = (m) => ev.notice?.(m);
   const seen = new Set<string>();
@@ -94,9 +101,13 @@ export async function runTurn(
       continue;
     }
 
+    // Look-only tools in the same reply run at the same time (reading 5 files takes as long as 1).
+    const ctx = { ws: s.ws, approve: s.approve, continuous: s.continuous, signal: opts.signal, seen, browser: s.browser, page: s.page, procs: s.procs };
+    const early = new Map<string, Promise<ToolResult>>();
+    if (reply.toolCalls.length > 1) for (const c of reply.toolCalls) if (PARALLEL_SAFE.has(c.name)) early.set(c.id, runTool(c.name, c.args, ctx));
     for (const call of reply.toolCalls) {
       ev.toolStart?.(call.name, call.args);
-      const r = await runTool(call.name, call.args, { ws: s.ws, approve: s.approve, continuous: s.continuous, signal: opts.signal, seen, browser: s.browser, page: s.page, procs: s.procs });
+      const r = await (early.get(call.id) ?? runTool(call.name, call.args, ctx));
       ev.toolEnd?.(call.name, r);
       s.messages.push({ role: "tool", tool_call_id: call.id, content: r.output });
       if (r.done) {

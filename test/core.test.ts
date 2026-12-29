@@ -129,3 +129,40 @@ test("background programs: start, read output, stop; curl only to this computer"
   assert.equal(judge("curl -s https://evil.example/x").level, "ask");
   assert.equal(judge("curl -s -d @secret http://localhost:3000").level, "ask");
 });
+
+test("model race: a stalled model is overtaken by the next one", async () => {
+  const { LLM } = await import("../src/llm.ts");
+  const { createServer } = await import("node:http");
+  const srv = createServer((req, res) => {
+    let b = "";
+    req.on("data", (d) => (b += d));
+    req.on("end", () => {
+      const model = JSON.parse(b).model;
+      const send = () => res.end(JSON.stringify({ choices: [{ message: { content: "from " + model } }] }));
+      if (model === "slow") setTimeout(send, 5000).unref(); else send();
+    });
+  });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+  const port = (srv.address() as { port: number }).port;
+  const llm = new LLM({ apiKey: "k", baseUrl: `http://127.0.0.1:${port}`, models: ["slow", "fast"] });
+  llm.hedgeMs = 200;
+  const t = Date.now();
+  const r = await llm.chat([{ role: "user", content: "hi" }], []);
+  assert.equal(r.text, "from fast");
+  assert.ok(Date.now() - t < 2000, "didn't wait for the slow model");
+  srv.closeAllConnections(); srv.close();
+});
+
+test("project map lists files with their definitions; notes are saved once", async () => {
+  const { repoMap, remember, readMemory } = await import("../src/repomap.ts");
+  const { root } = project();
+  writeFileSync(join(root, "util.js"), "export function add(a,b){return a+b}\nclass Store {}\n");
+  mkdirSync(join(root, "node_modules/x"), { recursive: true });
+  writeFileSync(join(root, "node_modules/x/i.js"), "function hidden(){}");
+  const map = repoMap(root);
+  assert.match(map, /util\.js: add, Store/);
+  assert.doesNotMatch(map, /hidden/);
+  remember(root, "Tests run with npm test");
+  remember(root, "Tests run with npm test");
+  assert.equal(readMemory(root), "- Tests run with npm test");
+});
