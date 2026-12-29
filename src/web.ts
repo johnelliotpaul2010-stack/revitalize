@@ -21,6 +21,9 @@ import {
   rememberFolder, saveAutomations, saveChat, webToken, type Automation, type Chat,
 } from "./store.ts";
 import { activeProviders, PROVIDERS } from "./providers.ts";
+import { formatFindings, review } from "./review.ts";
+import { benchmark, pickTeam, saveTeam } from "./models.ts";
+import { loadConfig } from "./config.ts";
 
 const ASSETS = join(dirname(fileURLToPath(import.meta.url)), "web");
 const COOKIE = "omega_session";
@@ -261,6 +264,45 @@ export async function startWeb(startWs: Workspace, llm: LLM, port: number, opts:
         try {
           const r = await runLoop(ws, llm, { goal: goal || undefined, maxTasks: Number(body.maxTasks) || undefined, hours: Number(body.hours) || undefined, signal: ctrl.signal, events, browser: bridge, ask });
           send("result", { status: r.finished ? "done" : "gave_up", summary: `Finished ${r.finished} task(s). The Tasks tab shows each one.` });
+        } catch (e) {
+          send("error", (e as Error).message);
+        }
+        busy = null;
+        broadcast("busy", null);
+        return;
+      }
+      case "/api/review": {
+        if (!idle()) return;
+        busy = "chat";
+        ctrl = new AbortController();
+        const target = typeof body.target === "string" && body.target.trim() ? body.target.trim() : undefined;
+        title(`Review ${target ?? "changes"}`);
+        send("user", `/review${target ? " " + target : ""}`);
+        broadcast("busy", busy);
+        json(res, 202, { ok: true });
+        try {
+          const r = await review(ws, llm, { target, signal: ctrl.signal, events });
+          send("result", r.empty ? { status: "done", summary: `Nothing to review in ${r.title}.` } : { status: r.findings.length ? "gave_up" : "done", summary: `**Review of ${r.title.split("\n")[0]}**\n\n${formatFindings(r.findings)}${r.dropped ? `\n\n(${r.dropped} doubtful finding(s) dropped.)` : ""}` });
+        } catch (e) {
+          send("error", (e as Error).message);
+        }
+        busy = null;
+        broadcast("busy", null);
+        return;
+      }
+      case "/api/models": {
+        if (!idle()) return;
+        busy = "chat";
+        title("Model test");
+        send("user", "/models");
+        broadcast("busy", busy);
+        json(res, 202, { ok: true });
+        send("status", "Testing every free model you have a key for, all at once, on 3 coding tasks (a few minutes)…");
+        try {
+          const results = await benchmark(loadConfig(), { onResult: (r) => send("status", `${r.accuracy >= 0.66 ? "✓" : "✗"} ${r.model} · ${Math.round(r.accuracy * 100)}%${r.seconds ? ` · ${r.seconds.toFixed(1)}s` : ""}${r.note ? ` · ${r.note}` : ""}`) });
+          saveTeam(results);
+          const team = pickTeam(results);
+          send("result", { status: "done", summary: `**Team: ${team.length} model(s)**, best first:\n${team.map((m) => "- " + m).join("\n") || "- none passed; keeping the built-in list"}\n\nRestart Omega to use the new team.` });
         } catch (e) {
           send("error", (e as Error).message);
         }

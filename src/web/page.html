@@ -198,6 +198,14 @@
     .col { padding: 8px 14px 20px; } .composer { padding: 0 12px 12px; }
   }
   .embed aside.side { display: none; } .app.embed { grid-template-columns: 1fr; }
+  /* ---------- slash commands ---------- */
+  .box { position: relative; }
+  .cmds { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); background: var(--bg); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; z-index: 20; max-height: 320px; overflow: auto; }
+  #welcomeSlot .cmds { bottom: auto; top: calc(100% + 8px); }
+  .cmds button { display: flex; width: 100%; gap: 12px; align-items: baseline; text-align: left; background: none; border: 0; padding: 8px 10px; border-radius: 9px; }
+  .cmds button.sel, .cmds button:hover { background: var(--hover); }
+  .cmds b { font: 600 13.5px ui-monospace, SFMono-Regular, Menlo, monospace; min-width: 110px; }
+  .cmds span { color: var(--ink2); font-size: 13.5px; }
   /* ---------- season: snow (Dec 1 – Jan 6), off with the ❄ button ---------- */
   #snow { position: fixed; inset: 0; pointer-events: none; z-index: 70; }
   .festive { display: none; }
@@ -248,7 +256,8 @@
     </div>
     <div class="composer" id="composer">
       <div class="box">
-        <textarea id="input" rows="2" placeholder="Message Omega…" aria-label="Message"></textarea>
+        <div class="cmds" id="cmds" hidden></div>
+        <textarea id="input" rows="2" placeholder="Message Omega… (type / for commands)" aria-label="Message"></textarea>
         <div class="controls">
           <button class="toggle" id="buildBtn" aria-pressed="false" title="Build mode: Omega plans the work, builds it step by step, tests each step and saves it, on its own"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>Build mode</button>
           <span class="tasks">up to <input id="maxTasks" type="number" min="1" max="50" value="8"> steps</span>
@@ -561,7 +570,7 @@
     build = on;
     $("buildBtn").setAttribute("aria-pressed", on);
     $("composer").classList.toggle("build", on);
-    input.placeholder = on ? "Describe what to build. Omega plans it, then builds and tests each step on its own…" : "Message Omega…";
+    input.placeholder = on ? "Describe what to build. Omega plans it, then builds and tests each step on its own…" : "Message Omega… (type / for commands)";
     $("hint").textContent = on ? "Build mode: Omega works through the steps on its own, tests each one and saves it in git. It never publishes or deploys." : "Omega runs on your computer and asks before anything unusual.";
   }
   $("buildBtn").onclick = () => setBuild(!build);
@@ -569,9 +578,97 @@
   input.addEventListener("input", grow);
   input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
   $("send").onclick = () => (busy ? api("/api/stop", {}) : send());
+  // ---------- slash commands ----------
+  const COMMANDS = [
+    ["/build", "goal", "Build a whole goal on its own: plan, build, test, save each step"],
+    ["/loop", "goal", "Same as /build: keep working until the goal is met"],
+    ["/goal", "goal", "Same as /build"],
+    ["/continue", "", "Pick up the last build goal where it stopped"],
+    ["/review", "[branch|#PR]", "Check your changes (or a branch / pull request) for bugs"],
+    ["/project", "name", "Start a new project in Omega Projects"],
+    ["/automate", "", "Set up a job that runs on a schedule"],
+    ["/preview", "", "Show the live preview"],
+    ["/changes", "", "See what changed, and undo"],
+    ["/models", "", "Test every free model and pick the fastest, most accurate team"],
+    ["/keys", "", "Which free model services have a key, and where to get more"],
+    ["/new", "", "Start a new chat"],
+    ["/stop", "", "Stop what Omega is doing"],
+    ["/help", "", "List the commands"],
+  ];
+  async function runCommand(text) {
+    const [cmd, ...rest] = text.split(/\s+/);
+    const arg = rest.join(" ").trim();
+    const say = (html) => { addToAi(html, "text"); aiBody = null; };
+    switch (cmd.toLowerCase()) {
+      case "/build": case "/loop": case "/goal":
+        if (!arg) { setBuild(true); input.value = ""; input.placeholder = "Describe the goal to build…"; return true; }
+        { const r = await api("/api/loop", { goal: arg, maxTasks: Number($("maxTasks").value) || undefined }); if (!r.ok) alertCard(r.data.error); else openPanel("tasks"); }
+        return true;
+      case "/continue": { const r = await api("/api/loop", { goal: "" }); if (!r.ok) alertCard(r.data.error); else openPanel("tasks"); return true; }
+      case "/review": { const r = await api("/api/review", { target: arg }); if (!r.ok) alertCard(r.data.error); return true; }
+      case "/models": { const r = await api("/api/models", {}); if (!r.ok) alertCard(r.data.error); return true; }
+      case "/project":
+        if (arg) { const r = await api("/api/projects/create", { name: arg }); if (!r.ok) alertCard(r.data.error); }
+        else openProjDlg();
+        return true;
+      case "/automate": $("autoDlg").hidden = false; loadAutos(); if (arg) $("auGoal").value = arg; return true;
+      case "/preview": openPanel("preview"); return true;
+      case "/changes": openPanel("changes"); return true;
+      case "/tasks": openPanel("tasks"); return true;
+      case "/new": $("newChat").click(); return true;
+      case "/stop": api("/api/stop", {}); return true;
+      case "/keys": {
+        const sv = state.services || [];
+        say(fmt(`**Free model services** (more keys = a bigger team that covers for each other):\n${sv.map((x) => `- ${x.active ? "✓" : "○"} ${x.name}`).join("\n")}\n\nAdd a key in the Terminal with \`omega keys add groq\` (it shows where to get one), then run \`/models\`.`));
+        return true;
+      }
+      case "/help": say(fmt("**Commands**\n" + COMMANDS.map(([c, a, d]) => `- \`${c}${a ? " " + a : ""}\`: ${d}`).join("\n"))); return true;
+    }
+    return false;
+  }
+  function showCmds() {
+    const v = input.value;
+    const m = /^\/(\S*)$/.exec(v);
+    if (!m) return ($("cmds").hidden = true);
+    const list = COMMANDS.filter(([c]) => c.slice(1).startsWith(m[1].toLowerCase()));
+    if (!list.length) return ($("cmds").hidden = true);
+    $("cmds").innerHTML = list.map(([c, a, d], i) => `<button data-cmd="${c}" class="${i === 0 ? "sel" : ""}"><b>${esc(c)}${a ? ` <i style="font-weight:400;color:var(--ink3)">${esc(a)}</i>` : ""}</b><span>${esc(d)}</span></button>`).join("");
+    $("cmds").hidden = false;
+  }
+  function pickCmd(c) {
+    const takesArg = COMMANDS.find(([x]) => x === c)?.[1];
+    input.value = c + (takesArg ? " " : "");
+    $("cmds").hidden = true;
+    input.focus();
+    if (!takesArg || takesArg.startsWith("[")) { if (!takesArg) send(); }
+  }
+  input.addEventListener("input", showCmds);
+  input.addEventListener("keydown", (e) => {
+    if ($("cmds").hidden) return;
+    const items = [...$("cmds").querySelectorAll("button")];
+    let i = items.findIndex((b) => b.classList.contains("sel"));
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      items[i]?.classList.remove("sel");
+      i = (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      items[i].classList.add("sel");
+      items[i].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && items[i] && !input.value.includes(" "))) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      pickCmd(items[i].dataset.cmd);
+    } else if (e.key === "Escape") $("cmds").hidden = true;
+  }, true);
+  $("cmds").addEventListener("mousedown", (e) => { const b = e.target.closest("[data-cmd]"); if (b) { e.preventDefault(); pickCmd(b.dataset.cmd); } });
+
   async function send(text) {
     text = (text ?? input.value).trim();
-    if (busy) return;
+    if (busy && text !== "/stop") return;
+    if (text.startsWith("/") && /^\/[a-z]+/i.test(text)) {
+      $("cmds").hidden = true;
+      const handled = await runCommand(text);
+      if (handled) { input.value = ""; grow(); setTimeout(loadChats, 400); return; }
+    }
     if (!build && !text) return input.focus();
     const r = build ? await api("/api/loop", { goal: text, maxTasks: Number($("maxTasks").value) || undefined }) : await api("/api/chat", { text });
     if (!r.ok) return alertCard(r.data.error);
