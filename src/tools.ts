@@ -16,7 +16,7 @@ const SECRET = /(^|\/)(\.env(\..*)?|.*\.pem|.*\.key|id_rsa.*|id_ed25519.*|\.npmr
 const MAX_OUT = 12_000;
 
 export type Approver = (what: string, detail: string) => Promise<boolean>;
-export type ToolResult = { ok: boolean; output: string; summary: string; done?: boolean; tasks?: string[] };
+export type ToolResult = { ok: boolean; output: string; summary: string; done?: boolean; tasks?: string[]; data?: unknown };
 
 export function clip(s: string, max = MAX_OUT) {
   if (s.length <= max) return s;
@@ -359,6 +359,10 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
       }
       case "done":
         return { ok: true, output: "Finished.", summary: "done", done: true };
+      case "report_findings": {
+        const findings = Array.isArray(a.findings) ? (a.findings as unknown[]).filter((f) => f && typeof f === "object") : [];
+        return { ok: true, output: `Reported ${findings.length} finding(s).`, summary: `reported ${findings.length} finding(s)`, done: true, data: findings };
+      }
       case "add_tasks": {
         const tasks = Array.isArray(a.tasks) ? (a.tasks as unknown[]).filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => t.trim().replace(/\s+/g, " ").slice(0, 400)) : [];
         return { ok: true, output: `Queued ${tasks.length} task(s).`, summary: `planned ${tasks.length} task(s)`, done: true, tasks };

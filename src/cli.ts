@@ -2,6 +2,7 @@
 //   cobalt                     chat about the current folder
 //   cobalt "add a login page"  do one task, then exit
 //   cobalt loop "goal"         keep working toward a goal on its own (continuous mode)
+//   cobalt review [#pr|ref]    review a change for bugs
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout, argv, exit } from "node:process";
 import { newSession, runTurn, type AgentEvents } from "./agent.ts";
@@ -9,6 +10,7 @@ import { loadConfig } from "./config.ts";
 import { LLM } from "./llm.ts";
 import { runLoop } from "./loop.ts";
 import { startWeb } from "./web.ts";
+import { commentOnPr, formatFindings, review } from "./review.ts";
 import { spawn } from "node:child_process";
 import { Workspace, type ToolResult } from "./tools.ts";
 
@@ -23,6 +25,9 @@ const HELP = `${bold("Cobalt")}: a coding agent for this folder.
   cobalt loop "goal"             continuous: plan, build, test and commit until the goal is met
   cobalt loop                    pick up the last continuous run where it stopped
   cobalt web                     open Cobalt in your browser (only this computer can reach it)
+  cobalt review                  review your unsaved changes (or this branch) for bugs
+  cobalt review 42               review GitHub pull request #42 (needs the gh tool)
+  cobalt review <branch|commit>  review a branch or commit
 
 Options
   --dir <folder>      work in another folder (default: here)
@@ -32,12 +37,13 @@ Options
   --hours <n>         continuous: stop after n hours
   --port <n>          web: port to use (default 4100)
   --no-open           web: don't open the browser automatically
+  --comment           review: post the findings on the pull request
 
 Continuous mode only runs ordinary dev commands, stays in the folder, commits locally,
 and never pushes, publishes or deploys. Ctrl-C once stops after the current step.`;
 
 function parseArgs(args: string[]) {
-  const o: { dir: string; model?: string; yes: boolean; maxTasks?: number; hours?: number; port: number; open: boolean; rest: string[] } = { dir: ".", yes: false, port: 4100, open: true, rest: [] };
+  const o: { dir: string; model?: string; yes: boolean; maxTasks?: number; hours?: number; port: number; open: boolean; comment: boolean; rest: string[] } = { dir: ".", yes: false, port: 4100, open: true, comment: false, rest: [] };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--dir") o.dir = args[++i];
@@ -47,6 +53,7 @@ function parseArgs(args: string[]) {
     else if (a === "--hours") o.hours = Number(args[++i]);
     else if (a === "--port") o.port = Number(args[++i]);
     else if (a === "--no-open") o.open = false;
+    else if (a === "--comment") o.comment = true;
     else if (a === "-h" || a === "--help") {
       console.log(HELP);
       exit(0);
@@ -130,6 +137,27 @@ if (first === "web") {
   }
   process.removeAllListeners("SIGINT");
   process.on("SIGINT", () => exit(0));
+} else if (first === "review") {
+  rl?.close();
+  const t0 = Date.now();
+  try {
+    console.log(dim("Reviewing… (reads code only, changes nothing)"));
+    const r = await review(ws, llm, { target: more[0], signal: ctrl.signal, events: events() });
+    if (r.empty) console.log(`Nothing to review in ${r.title}.`);
+    else {
+      console.log(`\n${bold("Review of " + r.title.split("\n")[0])} ${dim(`(${Math.round((Date.now() - t0) / 1000)}s)`)}\n`);
+      console.log(formatFindings(r.findings));
+      if (r.dropped) console.log(dim(`\n(${r.dropped} finding(s) dropped: their quoted line isn't in the code, so they were likely mistaken.)`));
+      if (o.comment && r.pr) {
+        await commentOnPr(ws.root, r.pr, r.findings);
+        console.log(green(`\nPosted on pull request #${r.pr}.`));
+      } else if (o.comment) console.log(yellow("\n--comment only works with a pull request number."));
+    }
+    exit(r.findings?.some((f) => f.severity !== "risk") ? 1 : 0);
+  } catch (e) {
+    console.error(red((e as Error).message));
+    exit(2);
+  }
 } else if (first === "loop") {
   const goal = more.join(" ").trim() || undefined;
   try {

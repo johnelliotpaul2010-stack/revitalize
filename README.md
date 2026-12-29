@@ -36,6 +36,19 @@ Dev servers and other programs that keep running are started in the background (
 
 With nobody watching, it is strict: it stays inside the folder, only runs ordinary dev commands (tests, builds, installs, local git), never reads secrets, and never pushes, publishes or deploys.
 
+## Code review
+
+`cobalt review` looks at your unsaved changes (or this branch, or the last commit) for real bugs: wrong results, crashes, security holes. It reads code only. `cobalt review 42` reviews GitHub pull request #42 (needs the `gh` tool); add `--comment` to post the findings on it. Every finding must quote the exact line it's about, and findings whose quote isn't in the code are dropped.
+
+## Speed and accuracy
+
+- Models race: if the first hasn't answered in 15 seconds, the next one is asked too, and the first answer wins.
+- A project map (files and their main functions) and Cobalt's own notes (`.cobalt/memory.md`) are in its instructions, so it doesn't spend steps exploring.
+- Files are read at the same time when it asks for several.
+- Every file it writes is syntax-checked at once (JS, TS, JSON, Python, scripts in HTML).
+- New goals start with a few questions, if anything is unclear, and a spec (`.cobalt/spec.md`) with a "done means" checklist.
+- In the website, click any changed file or finished task to see the diff and undo it.
+
 ## Sandbox
 
 On macOS every command Cobalt runs (including scripts it writes) goes through the system sandbox. It can write only inside the project plus temp and package-cache folders, it can't read SSH keys, cloud credentials, API keys, browser data or mail, and it can't stop programs it didn't start. Commands also don't inherit Cobalt's own API keys. `COBALT_SANDBOX=0` turns the sandbox off.

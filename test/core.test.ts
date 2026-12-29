@@ -179,3 +179,14 @@ test("syntax check after writing catches broken JS, TS, JSON, HTML scripts and P
   assert.doesNotMatch((await w("ok.html", '<script type="application/ld+json">{bad}</script><script src="x.js"></script>')).output, /SYNTAX/);
   assert.match((await w("bad.py", "def f(:\n  pass\n")).output, /SYNTAX ERROR line 1/);
 });
+
+test("review keeps only findings whose quoted line is really in the change or file", async () => {
+  const { verifyFindings } = await import("../src/review.ts");
+  const { root } = project();
+  writeFileSync(join(root, "a.js"), "const x = 1;\nfunction f() { return  x + 1; }\n");
+  const diff = "+for (let i = 1; i < n; i++) total += a[i];\n-for (const v of a) total += v;\n";
+  const f = (quote: string) => ({ file: "a.js", severity: "bug" as const, problem: "p", quote });
+  const { kept, dropped } = verifyFindings([f("for (let i = 1; i < n; i++) total += a[i];"), f("function f() { return x + 1; }"), f("eval(userInput)"), f("")], diff, root);
+  assert.equal(kept.length, 2);
+  assert.equal(dropped, 2);
+});

@@ -17,7 +17,7 @@ export type AgentEvents = {
   notice?: (msg: string) => void;
 };
 
-export type RunResult = { status: "done" | "replied" | "gave_up" | "stopped" | "error"; summary: string; steps: number; tasks?: string[] };
+export type RunResult = { status: "done" | "replied" | "gave_up" | "stopped" | "error"; summary: string; steps: number; tasks?: string[]; data?: unknown };
 
 export type Session = {
   ws: Workspace;
@@ -114,7 +114,7 @@ export async function runTurn(
         // Answer any other calls in the same reply so the history stays valid, then finish.
         for (const other of reply.toolCalls.slice(reply.toolCalls.indexOf(call) + 1)) s.messages.push({ role: "tool", tool_call_id: other.id, content: "Skipped: the task was already finished." });
         const summary = call.name === "done" ? argText(call.args, "summary") : r.output;
-        return { status: "done", summary, steps: step, tasks: r.tasks };
+        return { status: "done", summary, steps: step, tasks: r.tasks, data: r.data };
       }
       lastSummaries.push(r.summary);
     }
