@@ -190,3 +190,29 @@ test("review keeps only findings whose quoted line is really in the change or fi
   assert.equal(kept.length, 2);
   assert.equal(dropped, 2);
 });
+
+test("model team: a failing model is rested and the others carry on", async () => {
+  const { LLM } = await import("../src/llm.ts");
+  const { createServer } = await import("node:http");
+  const hits: string[] = [];
+  const srv = createServer((req, res) => {
+    let b = "";
+    req.on("data", (d) => (b += d));
+    req.on("end", () => {
+      const model = JSON.parse(b).model;
+      hits.push(model);
+      if (model === "broken") { res.statusCode = 503; return res.end("down"); }
+      res.end(JSON.stringify({ choices: [{ message: { content: "from " + model } }] }));
+    });
+  });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+  const port = (srv.address() as { port: number }).port;
+  const llm = new LLM({ apiKey: "k", baseUrl: `http://127.0.0.1:${port}`, models: ["broken", "good", "spare"] });
+  llm.hedgeMs = 100;
+  assert.equal((await llm.chat([{ role: "user", content: "1" }], [])).text, "from good");
+  hits.length = 0;
+  assert.equal((await llm.chat([{ role: "user", content: "2" }], [])).text, "from good");
+  assert.deepEqual(hits, ["good"], "the broken model is resting, not asked again");
+  assert.equal(llm.order().at(-1), "broken");
+  srv.closeAllConnections(); srv.close();
+});

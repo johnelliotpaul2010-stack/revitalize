@@ -2,7 +2,7 @@
 // and outputs are trimmed so they fit in the model's memory.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { extname, dirname, join, relative, resolve, sep } from "node:path";
 import type { ToolSpec } from "./llm.ts";
 import { judge, type Verdict } from "./safety.ts";
 import { asPageData, BROWSER_TOOLS, checkUrl, isLocal, type Bridge } from "./browser.ts";
@@ -99,6 +99,11 @@ export const TOOL_SPECS: ToolSpec[] = [
     name: "stop_process",
     description: "Stop a background program you started.",
     parameters: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
+  },
+  {
+    name: "look_at_image",
+    description: "Look at an image file in the project (screenshot, design mockup, diagram) and answer a question about it.",
+    parameters: { type: "object", properties: { path: { type: "string" }, question: { type: "string", description: "What you want to know, e.g. 'list every element and its position'" } }, required: ["path", "question"] },
   },
   {
     name: "remember",
@@ -206,6 +211,8 @@ export type ToolContext = {
   page?: { url: string };
   /** Background programs (dev servers) started in this task or chat. */
   procs?: Processes;
+  /** Asks a vision model about an image (data: URL). */
+  see?: (image: string, question: string) => Promise<string>;
 };
 
 async function browserTool(name: string, a: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
@@ -222,6 +229,13 @@ async function browserTool(name: string, a: Record<string, unknown>, ctx: ToolCo
     const what = name === "browser_click" ? `Click element ${a.element}` : `Type "${String(a.text ?? "").slice(0, 80)}" into element ${a.element}${a.submit ? " and press Enter" : ""}`;
     if (!(await ctx.approve("Act on a website", `${what}
 on ${page.url}`))) return { ok: false, output: "The person said no.", summary: `${name} declined` };
+  }
+  if (name === "browser_screenshot") {
+    if (!ctx.see) return { ok: false, output: "Image reading isn't available here.", summary: "screenshot: unavailable" };
+    const shot = await ctx.browser.call("screenshot", {});
+    if (!shot.ok || !shot.output.startsWith("data:image/")) return { ok: false, output: shot.output.slice(0, 300) || "No screenshot.", summary: "screenshot → failed" };
+    const seen = await ctx.see(shot.output, typeof a.question === "string" && a.question ? a.question : "Describe the page.");
+    return { ok: true, output: asPageData(`Screenshot of ${page.url || "the page"}, as described by a vision model:\n${seen}`), summary: "screenshot" };
   }
   const r = await ctx.browser.call(name.replace("browser_", ""), a);
   const m = /^Address: (\S+)/m.exec(r.output);
@@ -352,6 +366,16 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
       case "stop_process": {
         const stopped = ctx.procs?.stop(s("name")) ?? false;
         return { ok: stopped, output: stopped ? `Stopped ${s("name")}.` : `No background program called "${s("name")}".`, summary: `stop ${s("name")}` };
+      }
+      case "look_at_image": {
+        const f = ws.path(s("path"));
+        const type = ({ ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" } as Record<string, string>)[extname(f).toLowerCase()];
+        if (!type) return { ok: false, output: "Only PNG, JPEG, WebP and GIF images can be read.", summary: `look ${ws.rel(f)}: not an image` };
+        if (!ctx.see) return { ok: false, output: "Image reading isn't available here.", summary: "look: unavailable" };
+        const buf = readFileSync(f);
+        if (buf.length > 8_000_000) return { ok: false, output: "Image is over 8 MB; make a smaller copy first.", summary: `look ${ws.rel(f)}: too big` };
+        const answer = await ctx.see(`data:${type};base64,${buf.toString("base64")}`, s("question") || "Describe this image.");
+        return { ok: true, output: `What the image shows (${ws.rel(f)}):\n${answer}`, summary: `look at ${ws.rel(f)}` };
       }
       case "remember": {
         const okSaved = remember(ws.root, s("note"));

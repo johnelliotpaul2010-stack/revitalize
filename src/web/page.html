@@ -357,10 +357,23 @@
     $("mLoop").setAttribute("aria-pressed", m === "loop");
     $("composer").classList.toggle("loop-on", m === "loop");
     input.placeholder = m === "loop" ? "Describe the goal. Cobalt plans tasks, builds, tests and commits until it's done (leave empty to continue the last goal)…" : "Describe what you want built or changed…";
-    $("hint").textContent = m === "loop" ? "Continuous: runs on its own, only ordinary dev commands, commits each finished task locally, never pushes." : "Enter to send · Shift+Enter for a new line · Cobalt asks before anything unusual.";
+    $("hint").textContent = m === "loop" ? "Continuous: runs on its own, only ordinary dev commands, commits each finished task locally, never pushes." : "Enter to send · Shift+Enter for a new line · paste or drop a screenshot · Cobalt asks before anything unusual.";
   }
   const grow = () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 220) + "px"; };
 
+  // Paste or drop a picture (screenshot, design) into the message box: it's saved and referenced.
+  async function attach(file) {
+    if (!file || !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) return;
+    if (file.size > 8e6) return add("<h4>Image too big</h4>Keep it under 8 MB.", "result fail");
+    const data = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); });
+    const up = await api("/api/upload", { name: file.name || "pasted", data });
+    if (!up.ok) return add(`<h4>Couldn't attach</h4>${esc(up.data.error || "")}`, "result fail");
+    input.value = (input.value ? input.value.trimEnd() + "\n" : "") + `[image: ${up.data.path}] `;
+    grow(); input.focus();
+  }
+  input.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/")); if (f) { e.preventDefault(); attach(f); } });
+  $("composer").addEventListener("dragover", (e) => { e.preventDefault(); });
+  $("composer").addEventListener("drop", (e) => { e.preventDefault(); [...(e.dataTransfer?.files || [])].forEach(attach); });
   input.addEventListener("input", grow);
   input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
   $("send").onclick = send;

@@ -102,7 +102,7 @@ export async function runTurn(
     }
 
     // Look-only tools in the same reply run at the same time (reading 5 files takes as long as 1).
-    const ctx = { ws: s.ws, approve: s.approve, continuous: s.continuous, signal: opts.signal, seen, browser: s.browser, page: s.page, procs: s.procs };
+    const ctx = { ws: s.ws, approve: s.approve, continuous: s.continuous, signal: opts.signal, seen, browser: s.browser, page: s.page, procs: s.procs, see: (img: string, q: string) => s.llm.see(img, q, opts.signal) };
     const early = new Map<string, Promise<ToolResult>>();
     if (reply.toolCalls.length > 1) for (const c of reply.toolCalls) if (PARALLEL_SAFE.has(c.name)) early.set(c.id, runTool(c.name, c.args, ctx));
     for (const call of reply.toolCalls) {

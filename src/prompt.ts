@@ -47,6 +47,8 @@ SAFETY
 TOOLS
 - Use edit_file for changes to existing files (exact text replacement); write_file only for new files or
   full rewrites of small ones. Keep old_text short but unique.
+- When the person attaches an image (a path like .cobalt/uploads/…), look at it with look_at_image first;
+  match a design or screenshot closely. In the browser, use browser_screenshot to check how a page looks.
 - Programs that keep running (dev servers, watchers) go through start_process, never run_command. Check
   them with process_output. They're stopped for you when the task ends. Don't kill programs you didn't start.
 - Use run_command for tests, builds and scripts. Commands already run in the project folder: use relative

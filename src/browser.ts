@@ -91,6 +91,11 @@ export const BROWSER_SPECS: ToolSpec[] = [
     parameters: { type: "object", properties: { direction: { type: "string", enum: ["up", "down"] } }, required: ["direction"] },
   },
   {
+    name: "browser_screenshot",
+    description: "Take a screenshot of the page and have it looked at: use it to check layout, styling, overlap, images, anything the text view can't show.",
+    parameters: { type: "object", properties: { question: { type: "string", description: "What to check, e.g. 'is the button aligned with the input and is any text cut off?'" } }, required: ["question"] },
+  },
+  {
     name: "browser_reload",
     description: "Reload the current page (e.g. after changing the code, or to check data survives a reload).",
     parameters: { type: "object", properties: {} },

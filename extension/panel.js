@@ -140,6 +140,11 @@ async function perform(action, a) {
     await sleep(250);
     return run(tabId, snapshot);
   }
+  if (action === "screenshot") {
+    const tab = await chrome.tabs.update(tabId, { active: true });
+    await sleep(300);
+    return chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 70 });
+  }
   if (action === "reload") {
     await chrome.tabs.reload(tabId);
     await waitForLoad(tabId);

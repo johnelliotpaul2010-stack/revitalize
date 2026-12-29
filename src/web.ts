@@ -3,7 +3,7 @@
 // address Cobalt prints, so other websites open in your browser can't drive it.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { newSession, runTurn, type AgentEvents, type Session } from "./agent.ts";
@@ -113,7 +113,7 @@ export async function startWeb(ws: Workspace, llm: LLM, port: number, opts: { ye
     }
 
     if (req.method !== "POST") return json(res, 404, { error: "Not found." });
-    const body = await readJson(req);
+    const body = await readJson(req, url.pathname === "/api/browser/result" || url.pathname === "/api/upload" ? 12_000_000 : 1_000_000);
 
     if (url.pathname === "/api/chat") {
       const text = typeof body.text === "string" ? body.text.trim() : "";
@@ -160,6 +160,16 @@ export async function startWeb(ws: Workspace, llm: LLM, port: number, opts: { ye
       for (const fn of answers.values()) fn("");
       answers.clear();
       return json(res, 200, { ok: true });
+    }
+    if (url.pathname === "/api/upload") {
+      // A picture pasted or dropped into the chat: saved in .cobalt/uploads for look_at_image.
+      const m = /^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.data ?? ""));
+      if (!m) return json(res, 400, { error: "Only PNG, JPEG, WebP or GIF images." });
+      const dir = join(ws.root, ".cobalt", "uploads");
+      mkdirSync(dir, { recursive: true });
+      const name = `${Date.now()}-${String(body.name ?? "image").replace(/[^\w.-]/g, "_").replace(/\.\w+$/, "").slice(0, 40)}.${m[1] === "jpeg" ? "jpg" : m[1]}`;
+      writeFileSync(join(dir, name), Buffer.from(m[2], "base64"));
+      return json(res, 200, { path: `.cobalt/uploads/${name}` });
     }
     if (url.pathname === "/api/undo") {
       if (busy) return json(res, 409, { error: "Stop the current work first." });
@@ -215,12 +225,12 @@ function safeArgs(args: string) {
   }
 }
 
-function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+function readJson(req: IncomingMessage, limit = 1_000_000): Promise<Record<string, unknown>> {
   return new Promise((resolve) => {
     let raw = "";
     req.on("data", (d) => {
       raw += d;
-      if (raw.length > 1_000_000) req.destroy();
+      if (raw.length > limit) req.destroy();
     });
     req.on("end", () => {
       try {
