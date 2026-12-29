@@ -10,6 +10,12 @@ Describe it, and Omega builds it. A free AI that builds websites and apps, tests
 
 ```sh
 curl -fsSL https://johnelliotpaul2010-stack.github.io/revitalize/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```
+irm https://johnelliotpaul2010-stack.github.io/revitalize/install.ps1 | iex
 omega keys add nvidia     # free key from https://build.nvidia.com
 omega                     # opens the app; click "Install Omega app" for a Dock icon
 omega autostart on        # optional: start Omega when you log in
@@ -69,7 +75,7 @@ With nobody watching, it is strict: it stays inside the folder, only runs ordina
 
 ## Sandbox
 
-On macOS every command Omega runs (including scripts it writes) goes through the system sandbox. It can write only inside the project plus temp and package-cache folders, it can't read SSH keys, cloud credentials, API keys, browser data or mail, and it can't stop programs it didn't start. Commands also don't inherit Omega's own API keys. `OMEGA_SANDBOX=0` turns the sandbox off.
+Omega runs on macOS, Linux and Windows. On macOS (system sandbox) and Linux (bubblewrap, if installed: `sudo apt install bubblewrap`) every command Omega runs, including scripts it writes, goes through a sandbox. It can write only inside the project plus temp and package-cache folders, it can't read SSH keys, cloud credentials, API keys, browser data or mail, and it can't stop programs it didn't start. Commands also don't inherit Omega's own API keys. `OMEGA_SANDBOX=0` turns the sandbox off. On Windows commands run in cmd.exe without a sandbox, so Omega asks before anything unusual.
 
 ## Setup
 
@@ -86,7 +92,7 @@ Models are tried in order and it switches when one is busy. Set your own with `-
 - `src/agent.ts`: the loop: ask the model, run its tools, feed back results.
 - `src/tools.ts`: list, read, search, write, edit, delete, run. Every path is held to the project folder.
 - `src/safety.ts`: which commands run freely, which need a yes, which never run.
-- `src/sandbox.ts`: the macOS sandbox every command runs in.
+- `src/sandbox.ts`: the sandbox every command runs in (macOS sandbox-exec, Linux bubblewrap) and the Windows command runner.
 - `src/processes.ts`: background programs like dev servers.
 - `src/loop.ts`: continuous mode.
 - `src/verify.ts`: finds and runs the project's tests to check "done".

@@ -263,3 +263,15 @@ test("2>&1 and friends are redirections, not separate commands", async () => {
   assert.equal(judge("node x.js &> out.log").level, "auto");
   assert.deepEqual(segments("sleep 1 & echo hi"), ["sleep 1", "echo hi"]);
 });
+
+test("guessed tool names from other agents still work", async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { Workspace, runTool } = await import("../src/tools.ts");
+  const ws = new Workspace(mkdtempSync(join(tmpdir(), "omega-alias-")));
+  const ctx: any = { ws, seen: new Set(), continuous: true, approve: async () => true };
+  assert.equal((await runTool("create_file", JSON.stringify({ file_path: "a.txt", content: "hi" }), ctx)).ok, true);
+  assert.match((await runTool("cat", JSON.stringify({ path: "a.txt" }), ctx)).output, /hi/);
+  assert.match((await runTool("shell", JSON.stringify({ cmd: "echo works" }), ctx)).output, /works/);
+});

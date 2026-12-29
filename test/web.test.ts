@@ -38,7 +38,7 @@ test("web: only our own page with the secret code can use it", async () => {
     assert.equal((await hit(port, "/", { headers: { cookie: "omega_session=bad" } })).status, 401, "wrong cookie");
     assert.equal((await hit(port, "/api/state")).status, 401, "API without code");
     const st = await hit(port, "/api/state", { headers: { "x-omega-token": t } });
-    assert.equal(st.status, 200);
+    assert.equal(st.status, 200, st.body);
     assert.equal(JSON.parse(st.body).root, ws.root);
     // A form post from another site can't send JSON with our header; plain posts are refused.
     assert.equal((await hit(port, "/api/chat?t=" + t, { method: "POST", headers: { "content-type": "text/plain" }, body: '{"text":"hi"}' })).status, 415);

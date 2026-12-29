@@ -1,5 +1,5 @@
 // The loop: ask the model what to do, run the tools it picks, feed back the results, repeat until done.
-import { platform, release } from "node:os";
+import { platform } from "node:os";
 import type { LLM, Message, ToolSpec } from "./llm.ts";
 import { systemPrompt } from "./prompt.ts";
 import { PARALLEL_SAFE, runTool, TOOL_SPECS, type Approver, type ToolResult, type Workspace } from "./tools.ts";
@@ -36,7 +36,7 @@ export type Session = {
 };
 
 function instructions(s: Pick<Session, "ws" | "continuous" | "browser">) {
-  const os = `${platform() === "darwin" ? "macOS" : platform()} ${release()}`;
+  const os = { darwin: "macOS (commands run in sh)", win32: "Windows (commands run in cmd.exe: use Windows commands like dir, type, copy; use python not python3)", linux: "Linux (commands run in sh)" }[platform() as string] ?? platform();
   return systemPrompt({ root: s.ws.root, continuous: s.continuous, os, browser: !!s.browser, map: repoMap(s.ws.root), memory: readMemory(s.ws.root) });
 }
 

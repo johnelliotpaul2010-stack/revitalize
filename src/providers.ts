@@ -34,7 +34,13 @@ export function providerKey(p: Provider): string {
   if (process.env[p.keyVar]) return process.env[p.keyVar]!;
   const f = join(homedir(), ".ai-keys", `${p.id}.env`);
   if (!existsSync(f)) return "";
-  const m = new RegExp(`^${p.keyVar}=["']?([^"'\\r\\n]+)`, "m").exec(readFileSync(f, "utf8"));
+  let text = "";
+  try {
+    text = readFileSync(f, "utf8");
+  } catch {
+    return ""; // unreadable (e.g. inside a sandbox that hides keys)
+  }
+  const m = new RegExp(`^${p.keyVar}=["']?([^"'\\r\\n]+)`, "m").exec(text);
   return m ? m[1].trim() : "";
 }
 

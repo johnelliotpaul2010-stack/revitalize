@@ -144,7 +144,7 @@ if (first === "web") {
   // Already running (e.g. started at login)? Just open it.
   const running = await fetch(`http://127.0.0.1:${o.port}/api/ping`, { signal: AbortSignal.timeout(800) }).then((r) => r.ok).catch(() => false);
   if (running) {
-    if (o.open) spawn(process.platform === "darwin" ? "open" : "xdg-open", [`http://localhost:${o.port}/`], { stdio: "ignore", detached: true }).unref();
+    if (o.open) openUrl(`http://localhost:${o.port}/`);
     console.log(`Omega is already running: http://localhost:${o.port}/`);
     exit(0);
   }
@@ -152,7 +152,7 @@ if (first === "web") {
   try {
     const w = await startWeb(ws, llm, o.port, {
       yes: o.yes,
-      open: o.open ? (url) => spawn(process.platform === "darwin" ? "open" : "xdg-open", [url], { stdio: "ignore", detached: true }).unref() : undefined,
+      open: o.open ? openUrl : undefined,
     });
     console.log(`\n  ${bold("Omega is open in your browser:")}\n  ${w.url}\n\n  ${dim("Only this computer can reach it. Keep this window open; Ctrl-C to quit.")}\n`);
   } catch (e) {
@@ -286,4 +286,14 @@ for (;;) {
 }
 rl.close();
 exit(0);
+}
+
+/** Opens a web address in the default browser on macOS, Windows or Linux. */
+function openUrl(url: string) {
+  const [cmd, args] = process.platform === "darwin" ? ["open", [url]] : process.platform === "win32" ? ["cmd", ["/c", "start", "", url.replace(/&/g, "^&")]] : ["xdg-open", [url]];
+  try {
+    spawn(cmd as string, args as string[], { stdio: "ignore", detached: true, windowsHide: true }).on("error", () => console.log(`Open ${url} in your browser.`)).unref();
+  } catch {
+    console.log(`Open ${url} in your browser.`);
+  }
 }

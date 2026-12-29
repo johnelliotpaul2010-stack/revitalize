@@ -6,7 +6,7 @@ import { extname, dirname, join, relative, resolve, sep } from "node:path";
 import type { ToolSpec } from "./llm.ts";
 import { judge, type Verdict } from "./safety.ts";
 import { asPageData, BROWSER_TOOLS, checkUrl, isLocal, type Bridge } from "./browser.ts";
-import { shellCommand } from "./sandbox.ts";
+import { DETACH, killTree, shellCommand } from "./sandbox.ts";
 import type { Processes } from "./processes.ts";
 import { remember } from "./repomap.ts";
 import { syntaxError } from "./syntax.ts";
@@ -169,8 +169,8 @@ export function childEnv() {
 
 export function runShell(cmd: string, cwd: string, timeoutS: number, signal?: AbortSignal): Promise<{ code: number | null; out: string; timedOut: boolean }> {
   return new Promise((done) => {
-    const [prog, args] = shellCommand(cmd, cwd);
-    const child = spawn(prog, args, { cwd, env: childEnv(), detached: true });
+    const [prog, args, extra] = shellCommand(cmd, cwd);
+    const child = spawn(prog, args, { cwd, env: childEnv(), detached: DETACH, windowsHide: true, ...extra });
     let out = "", timedOut = false;
     const add = (d: Buffer) => {
       out += d.toString();
@@ -179,13 +179,7 @@ export function runShell(cmd: string, cwd: string, timeoutS: number, signal?: Ab
     child.stdout.on("data", add);
     child.stderr.on("data", add);
     // Kill the whole process group, so servers started by the command don't linger.
-    const kill = () => {
-      try {
-        process.kill(-child.pid!, "SIGKILL");
-      } catch {
-        /* already gone */
-      }
-    };
+    const kill = () => killTree(child.pid);
     const timer = setTimeout(() => ((timedOut = true), kill()), timeoutS * 1000);
     signal?.addEventListener("abort", kill, { once: true });
     child.on("close", (code) => {
@@ -257,6 +251,10 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
   } catch {
     return { ok: false, output: "Arguments weren't valid JSON. Send them again as a JSON object.", summary: `${name}: bad arguments` };
   }
+  // Models often guess tool names from other agents; map the common ones.
+  name = ALIASES[name] ?? name;
+  if (name === "run_command" && typeof a.command !== "string") a.command = a.cmd ?? a.script ?? a.input;
+  if ((name === "read_file" || name === "write_file" || name === "edit_file") && typeof a.path !== "string") a.path = a.file_path ?? a.file ?? a.filename;
   const { ws } = ctx;
   const s = (k: string) => (typeof a[k] === "string" ? (a[k] as string) : "");
   try {
@@ -450,3 +448,11 @@ export function looseEdit(text: string, oldText: string, newText: string): strin
   if (at < 0) return { hint: " Read the file again and copy the exact text." };
   return { hint: ` The closest match is near line ${at + 1}; the real text there is:\n${file.slice(Math.max(0, at - 2), at + want.length + 2).join("\n")}` };
 }
+
+const ALIASES: Record<string, string> = {
+  shell: "run_command", bash: "run_command", exec: "run_command", execute: "run_command", run: "run_command", terminal: "run_command", run_shell: "run_command", execute_command: "run_command",
+  cat: "read_file", open_file: "read_file", view_file: "read_file", readfile: "read_file",
+  create_file: "write_file", save_file: "write_file", writefile: "write_file",
+  str_replace: "edit_file", replace_in_file: "edit_file", apply_edit: "edit_file", str_replace_editor: "edit_file",
+  grep: "search", search_files: "search", find_in_files: "search", ls: "list_files", list_dir: "list_files", list_directory: "list_files",
+};

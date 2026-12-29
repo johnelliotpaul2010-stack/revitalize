@@ -1,4 +1,5 @@
-// `omega autostart on|off`: start Omega's website when you log in (macOS launchd), so the installed
+// `omega autostart on|off`: start Omega's website when you log in (macOS launchd, Linux desktop
+// autostart, Windows Startup folder), so the installed
 // app and bookmarks always work. Opens nothing by itself; projects live in ~/Omega Projects.
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -13,7 +14,7 @@ const run = (args: string[]) => new Promise<string>((r) => execFile("launchctl",
 const x = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 export async function autostart(mode: "on" | "off" | "status", port: number): Promise<string> {
-  if (process.platform !== "darwin") return "Autostart is set up for macOS only for now.";
+  if (process.platform !== "darwin") return otherAutostart(mode, port);
   if (mode === "status") return existsSync(PLIST) ? `Autostart is on (${PLIST}).` : "Autostart is off. Turn it on with: omega autostart on";
   await run(["unload", PLIST]);
   if (mode === "off") {
@@ -41,4 +42,30 @@ export async function autostart(mode: "on" | "off" | "status", port: number): Pr
   );
   await run(["load", PLIST]);
   return `Autostart is on: Omega now starts when you log in, at http://localhost:${port}/ (projects in ${PROJECTS_DIR}).`;
+}
+
+/** Linux (XDG autostart) and Windows (Startup folder): a small launcher file that runs at login. */
+function otherAutostart(mode: "on" | "off" | "status", port: number): string {
+  const win = process.platform === "win32";
+  const file = win
+    ? join(process.env.APPDATA || join(homedir(), "AppData", "Roaming"), "Microsoft", "Windows", "Start Menu", "Programs", "Startup", "Omega.vbs")
+    : join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "autostart", "omega.desktop");
+  if (mode === "status") return existsSync(file) ? `Autostart is on (${file}).` : "Autostart is off. Turn it on with: omega autostart on";
+  if (mode === "off") {
+    rmSync(file, { force: true });
+    return "Autostart is off. Omega won't start at login any more.";
+  }
+  const bin = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "omega.js");
+  mkdirSync(PROJECTS_DIR, { recursive: true });
+  mkdirSync(dirname(file), { recursive: true });
+  const args = ["--use-system-ca", bin, "web", "--no-open", "--port", String(port)];
+  if (win) {
+    // A .vbs runs it without a console window.
+    const cmd = [process.execPath, ...args].map((a) => `""${a}""`).join(" ");
+    writeFileSync(file, `Set sh = CreateObject("WScript.Shell")\r\nsh.CurrentDirectory = "${PROJECTS_DIR}"\r\nsh.Run "${cmd}", 0, False\r\n`);
+  } else {
+    const q = (a: string) => `"${a.replace(/(["\\$`])/g, "\\$1")}"`;
+    writeFileSync(file, `[Desktop Entry]\nType=Application\nName=Omega AI\nExec=sh -c ${q(`cd ${q(PROJECTS_DIR)} && exec ${[process.execPath, ...args].map(q).join(" ")}`)}\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n`);
+  }
+  return `Autostart is on: Omega now starts when you log in, at http://localhost:${port}/ (projects in ${PROJECTS_DIR}). It starts from the next login.`;
 }

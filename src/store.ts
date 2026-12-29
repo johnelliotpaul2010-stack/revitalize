@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { basename, join, sep } from "node:path";
 import type { Message } from "./llm.ts";
 
-export const HOME = join(homedir(), ".omega");
+export const HOME = process.env.OMEGA_HOME || join(homedir(), ".omega");
 export const PROJECTS_DIR = process.env.OMEGA_PROJECTS || join(homedir(), "Omega Projects");
 
 function readJson<T>(file: string, fallback: T): T {

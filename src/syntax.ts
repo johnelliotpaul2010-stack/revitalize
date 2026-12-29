@@ -56,7 +56,7 @@ export async function syntaxError(path: string, text: string): Promise<string> {
     }
     if (ext === ".py") {
       return await new Promise((resolve) => {
-        const p = execFile("python3", ["-I", "-c", "import ast,sys\ntry: ast.parse(sys.stdin.read())\nexcept SyntaxError as e: print(f'line {e.lineno}: {e.msg}')"], { timeout: 10_000 }, (_e, out) => resolve((out ?? "").trim()));
+        const p = execFile(process.platform === "win32" ? "python" : "python3", ["-I", "-c", "import ast,sys\ntry: ast.parse(sys.stdin.read())\nexcept SyntaxError as e: print(f'line {e.lineno}: {e.msg}')"], { timeout: 10_000 }, (_e, out) => resolve((out ?? "").trim()));
         p.stdin?.end(text);
       });
     }

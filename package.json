@@ -7,7 +7,7 @@
     "omega": "bin/omega.js"
   },
   "scripts": {
-    "test": "tsc && node --test test/*.test.ts",
+    "test": "tsc && OMEGA_HOME=\"${TMPDIR:-/tmp}/omega-test-home\" OMEGA_PROJECTS=\"${TMPDIR:-/tmp}/omega-test-projects\" node --test test/*.test.ts",
     "start": "node bin/omega.js",
     "check": "tsc"
   },

@@ -3,12 +3,12 @@
 // ~/.omega/models.json. Rerun any time: new models join, broken ones drop out.
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import vm from "node:vm";
 import type { Config } from "./config.ts";
 import { activeProviders, listModels, providerKey, splitModel } from "./providers.ts";
 
-export const TEAM_FILE = join(homedir(), ".omega", "models.json");
+export const TEAM_FILE = join(process.env.OMEGA_HOME || join(homedir(), ".omega"), "models.json");
 
 // Not chat models: embeddings, safety filters, detectors, retrievers, translators and the like.
 const NOT_CHAT = /embed|guard|safety|detector|pii|gliner|retriever|translate|decider|calibration|clip|reward|rerank|parse|ocr|asr|tts|whisper|video|cosmos-(predict|transfer)/i;
@@ -125,7 +125,7 @@ export function pickTeam(results: ModelResult[]): string[] {
 }
 
 export function saveTeam(results: ModelResult[]) {
-  mkdirSync(join(homedir(), ".omega"), { recursive: true });
+  mkdirSync(dirname(TEAM_FILE), { recursive: true });
   writeFileSync(TEAM_FILE, JSON.stringify({ tested: new Date().toISOString(), team: pickTeam(results), results }, null, 2));
 }
 
