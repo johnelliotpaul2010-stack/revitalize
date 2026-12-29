@@ -1,12 +1,22 @@
 # Omega AI
 
-**Use it online:** https://omega-ai-1gc.pages.dev (builds websites and apps in your browser with a live preview; bring a free NVIDIA key)
+**Use it online, free, no key needed:** https://omega-ai-1gc.pages.dev
+
+Works on any device (Windows, Mac, Linux, Android, iPhone). Online, Omega:
+
+- builds websites and web apps with a live preview, checks them for errors and measures their layout on desktop and phone sizes
+- researches on the internet (Wikipedia, DuckDuckGo, Stack Overflow, GitHub, npm) and cites its sources
+- makes artifacts in the chat: reports, diagrams, charts, mini-apps, images
+- runs JavaScript and real Python, and adds npm packages
+- remembers things about you across projects (see and delete them in Settings)
+- keeps version history you can restore, and downloads projects as .zip
+- lets you sign in to sync projects and memory across your devices
 
 Describe it, and Omega builds it. A free AI that builds websites and apps, tests them in a real browser, and automates tasks, running on your own computer on free AI models.
 
 **Website:** https://johnelliotpaul2010-stack.github.io/revitalize/
 
-## Install (Mac)
+## Install the full version (Mac and Linux)
 
 ```sh
 curl -fsSL https://johnelliotpaul2010-stack.github.io/revitalize/install.sh | sh
