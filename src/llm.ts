@@ -170,13 +170,10 @@ export class LLM {
             running++;
             const own = new AbortController();
             mine.set(model, own);
-            // The first model to start answering wins; the others are cancelled at once.
+            // The first model to start answering is streamed live; the first to FINISH a whole answer
+            // wins (some models send a whole tool call at once and finish before the ones that stream).
             const claim = () => {
-              if (winner && winner !== model) return false;
-              if (!winner) {
-                winner = model;
-                for (const [m, c] of mine) if (m !== model) c.abort();
-              }
+              if (!winner) winner = model;
               return true;
             };
             this.once(model, messages, tools, AbortSignal.any([race.signal, own.signal]), claim, (t) => winner === model && onDelta?.(t)).then(
@@ -184,11 +181,12 @@ export class LLM {
                 this.record(model, true, Date.now() - t0);
                 if (settled) return;
                 settled = true;
+                for (const [m, c] of mine) if (m !== model) c.abort();
                 resolve(r);
               },
               (e) => {
                 running--;
-                if (!race.signal.aborted && !own.signal.aborted && !(winner && winner !== model)) {
+                if (!race.signal.aborted && !own.signal.aborted) {
                   this.record(model, false, 0);
                   errors.push((e as Error).message);
                 }
