@@ -78,8 +78,8 @@ export const TOOL_SPECS: ToolSpec[] = [
   },
   {
     name: "delete_file",
-    description: "Delete a file (not folders).",
-    parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+    description: "Delete a file (not folders). Files over 40 lines need confirm_delete: true.",
+    parameters: { type: "object", properties: { path: { type: "string" }, confirm_delete: { type: "boolean" } }, required: ["path"] },
   },
   {
     name: "run_command",
@@ -249,11 +249,22 @@ on ${page.url}`))) return { ok: false, output: "The person said no.", summary: `
   return { ok: r.ok, output: r.ok ? asPageData(r.output) : r.output, summary: `${label}${r.ok ? "" : " → " + r.output.slice(0, 60)}` };
 }
 
+/** The lines around `line` (1-based), numbered, so the model can see what's broken. */
+export function around(text: string, line: number, span = 3): string {
+  const lines = text.split("\n"), from = Math.max(1, line - span), to = Math.min(lines.length, line + span);
+  return lines.slice(from - 1, to).map((l, i) => `${from + i === line ? ">" : " "}${String(from + i).padStart(5)}| ${l}`).join("\n");
+}
+
 async function checked(path: string, text: string, r: ToolResult): Promise<ToolResult> {
   const err = await syntaxError(path, text);
   if (!err) return r;
-  return { ...r, output: `${r.output}\nSYNTAX ERROR ${err}. The file is saved but broken: fix it now.`, summary: r.summary + " ⚠ syntax error" };
+  const at = /line (\d+)/.exec(err);
+  const near = at ? `\n${around(text, Number(at[1]))}\n(The real mistake is often a line or two above the one marked >, e.g. an unclosed bracket or quote.)` : "";
+  return { ...r, output: `${r.output}\nSYNTAX ERROR ${err}.${near}\nThe file is saved but broken: fix it now with edit_file.`, summary: r.summary + " ⚠ syntax error" };
 }
+
+/** Big files deleted this run, by path -> line count: re-creating one is held to the same shrink rule. */
+const deletedBig = new Map<string, number>();
 
 export async function runTool(name: string, rawArgs: string, ctx: ToolContext): Promise<ToolResult> {
   let a: Record<string, unknown>;
@@ -318,6 +329,9 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
         const existed = existsSync(f);
         if (existed && !ctx.seen.has(f)) return { ok: false, output: "That file already exists and you haven't read it. Read it first, then use edit_file (or write_file if you mean to replace it).", summary: `write ${ws.rel(f)} refused (not read)` };
         const content = typeof a.content === "string" ? a.content : "";
+        const gone = deletedBig.get(f);
+        if (!existed && gone && content.split("\n").length < gone * 0.5 && a.confirm_shrink !== true)
+          return { ok: false, output: `${ws.rel(f)} had ${gone} lines before you deleted it; this would bring it back with ${content.split("\n").length}. Deleting and re-creating a file is not a way around the shrink check. Restore it (for example with git checkout -- ${ws.rel(f)}) and use edit_file.`, summary: `create ${ws.rel(f)} refused (was ${gone} lines)` };
         if (existed) {
           // Guard against a cut-off answer wiping a file: a big shrink must be meant.
           const before = readFileSync(f, "utf8");
@@ -358,8 +372,14 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
       case "delete_file": {
         const f = ws.path(s("path"), true);
         if (!existsSync(f) || !statSync(f).isFile()) return { ok: false, output: "No such file.", summary: `delete ${ws.rel(f)}: missing` };
+        const lines = readFileSync(f, "utf8").split("\n").length;
+        if (ctx.continuous && /(^|[\/])(tests?|__tests__|spec)[\/]|\.(test|spec)\.[cm]?[jt]sx?$/.test(ws.rel(f)))
+          return { ok: false, output: "Test files can't be deleted when working on your own. Fix the test with edit_file instead.", summary: `delete ${ws.rel(f)} refused (test file)` };
+        if (lines > 40 && a.confirm_delete !== true)
+          return { ok: false, output: `${ws.rel(f)} has ${lines} lines. If you're trying to fix part of it, use edit_file. If it really should go, call delete_file again with confirm_delete: true.`, summary: `delete ${ws.rel(f)} refused (${lines} lines)` };
         if (!ctx.continuous && !(await ctx.approve("Delete a file", ws.rel(f)))) return { ok: false, output: "The person said no to deleting it. Find another way or leave it.", summary: `delete ${ws.rel(f)} declined` };
         rmSync(f);
+        if (lines > 40) deletedBig.set(f, lines);
         return { ok: true, output: `Deleted ${ws.rel(f)}.`, summary: `delete ${ws.rel(f)}` };
       }
       case "run_command": {

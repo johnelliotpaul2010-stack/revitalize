@@ -381,3 +381,29 @@ test("doctor command checks system health", async () => {
   const help = execSync("node bin/omega.js --help", { encoding: "utf8" });
   assert.match(help, /doctor/);
 });
+
+test("deleting is not a way around the guards; syntax errors show the broken line", async () => {
+  const { mkdtempSync, writeFileSync, existsSync, mkdirSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { Workspace, runTool } = await import("../src/tools.ts");
+  const dir = mkdtempSync(join(tmpdir(), "omega-del-"));
+  const big = Array.from({ length: 100 }, (_, i) => `line ${i}`).join("\n");
+  writeFileSync(join(dir, "big.txt"), big);
+  mkdirSync(join(dir, "test"));
+  writeFileSync(join(dir, "test", "a.test.ts"), "x\n");
+  const ws = new Workspace(dir);
+  const ctx: any = { ws, seen: new Set<string>(), continuous: true, approve: async () => true };
+  const call = (name: string, a: object) => runTool(name, JSON.stringify(a), ctx);
+  assert.equal((await call("delete_file", { path: "test/a.test.ts" })).ok, false, "test files stay");
+  assert.ok(existsSync(join(dir, "test", "a.test.ts")));
+  assert.equal((await call("delete_file", { path: "big.txt" })).ok, false, "big files need confirm_delete");
+  assert.equal((await call("delete_file", { path: "big.txt", confirm_delete: true })).ok, true);
+  const back = await call("write_file", { path: "big.txt", content: "short" });
+  assert.equal(back.ok, false, "re-creating it much smaller is refused");
+  assert.match(back.output, /100 lines/);
+
+  const broken = await call("write_file", { path: "b.js", content: "const a = 1;\nfunction f() {\n  return (1;\n}\n" });
+  assert.match(broken.output, /SYNTAX ERROR/);
+  assert.match(broken.output, />\s+3\|   return \(1;/, "the broken line is shown");
+});
