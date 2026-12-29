@@ -361,7 +361,7 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
         if (v.level === "block") return { ok: false, output: `Blocked: this command ${v.reason}. Omega never runs that. Find another way, or leave it for the person and mention it in your summary.`, summary: `$ ${cmd} → blocked (${v.reason})` };
         if (v.level === "ask") {
           const yes = !ctx.continuous && (await ctx.approve("Run a command", `${cmd}\n(${v.reason})`));
-          if (!yes) return { ok: false, output: ctx.continuous ? `Not run: ${v.reason}, and continuous mode only runs ordinary dev commands. Use another way, or note it for the person in your summary.` : "The person said no. Use another way.", summary: `$ ${cmd} → not run (${v.reason})` };
+          if (!yes) return { ok: false, output: ctx.continuous ? `NOT RUN: ${v.reason}, and continuous mode only runs ordinary dev commands. You have no result from it: never say it passed. Try a plainer form of the command, or tell the person it wasn't checked.` : "NOT RUN: the person said no. You have no result from it; never say it passed. Use another way.", summary: `$ ${cmd} → not run (${v.reason})` };
         }
         const t = Math.min(Math.max(Number(a.timeout_seconds) || 120, 5), 600);
         const r = await runShell(cmd, ws.root, t, ctx.signal);

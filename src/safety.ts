@@ -52,6 +52,11 @@ export function segments(cmd: string): string[] {
       cur += c;
       continue;
     }
+    // 2>&1, >&2 and &> are redirections, not "run in the background".
+    if (c === "&" && (cmd[i - 1] === ">" || cmd[i - 1] === "<" || cmd[i + 1] === ">")) {
+      cur += c;
+      continue;
+    }
     if (c === ";" || c === "\n" || c === "|" || c === "&") {
       if (cur.trim()) out.push(cur.trim());
       cur = "";

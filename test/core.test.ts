@@ -66,7 +66,7 @@ test("run_command: runs in the folder, reports exit code, blocks in continuous m
   const r = await call(ctx, "run_command", { command: "ls src && false" });
   assert.equal(r.ok, false);
   assert.match(r.output, /exit code 1[\s\S]*x\.js/);
-  assert.match((await call(ctx, "run_command", { command: "brew install jq" })).output, /Not run/);
+  assert.match((await call(ctx, "run_command", { command: "brew install jq" })).output, /NOT RUN/);
   assert.match((await call(ctx, "run_command", { command: "git push" })).output, /Blocked/);
   assert.match((await call(ctx, "run_command", { command: "false || true" })).output, /exit code 1/, "|| true can't hide a failure");
   const t = await call(ctx, "run_command", { command: "sleep 30", timeout_seconds: 5 });
@@ -253,4 +253,13 @@ test("edits forgive copying slips; rewrites can't wipe a file", async () => {
   assert.equal(readFileSync(join(dir, "big.txt"), "utf8"), big);
   assert.equal((await call("write_file", { path: "big.txt", content: "short", confirm_shrink: true })).ok, true);
   assert.equal((await call("read_file", { path: "big.txt", start_line: 100 })).ok, false);
+});
+
+test("2>&1 and friends are redirections, not separate commands", async () => {
+  const { judge, segments } = await import("../src/safety.ts");
+  assert.deepEqual(segments("npm test 2>&1 | tail -5"), ["npm test 2>&1", "tail -5"]);
+  assert.equal(judge("npm test 2>&1").level, "auto");
+  assert.equal(judge("npx tsc --noEmit 2>&1; echo done").level, "auto");
+  assert.equal(judge("node x.js &> out.log").level, "auto");
+  assert.deepEqual(segments("sleep 1 & echo hi"), ["sleep 1", "echo hi"]);
 });
