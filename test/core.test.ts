@@ -226,3 +226,31 @@ test("model benchmark scores code in an isolated sandbox", async () => {
   assert.equal(score("require('fs')", "add", checks), 0, "no require");
   assert.equal(score("module.exports = { add: () => typeof process }", "add", [[[], "undefined"]]), 1, "no process object");
 });
+
+test("edits forgive copying slips; rewrites can't wipe a file", async () => {
+  const { looseEdit } = await import("../src/tools.ts");
+  const file = "function a() {\n    const x = 1;\n    return x;\n}\n";
+  // line numbers copied from read_file
+  assert.equal(looseEdit(file, "    2      const x = 1;", "    2      const x = 2;"), file.replace("x = 1", "x = 2"));
+  // different indentation
+  assert.equal(looseEdit(file, "const x = 1;\nreturn x;", "const y = 1;\nreturn y;"), "function a() {\n    const y = 1;\n    return y;\n}\n");
+  // not there: a hint with the real text
+  const miss = looseEdit(file, "const x = 1;\nreturn z;", "");
+  assert.ok(typeof miss === "object" && miss.hint.includes("line 2"));
+
+  const { mkdtempSync, writeFileSync, readFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { Workspace, runTool } = await import("../src/tools.ts");
+  const dir = mkdtempSync(join(tmpdir(), "omega-guard-"));
+  const big = Array.from({ length: 100 }, (_, i) => `line ${i}`).join("\n");
+  writeFileSync(join(dir, "big.txt"), big);
+  const ws = new Workspace(dir);
+  const ctx: any = { ws, seen: new Set([join(ws.root, "big.txt")]), continuous: true, approve: async () => true };
+  const call = (name: string, a: object) => runTool(name, JSON.stringify(a), ctx);
+  assert.equal((await call("write_file", { path: "big.txt", content: "" })).ok, false);
+  assert.equal((await call("write_file", { path: "big.txt", content: "short" })).ok, false);
+  assert.equal(readFileSync(join(dir, "big.txt"), "utf8"), big);
+  assert.equal((await call("write_file", { path: "big.txt", content: "short", confirm_shrink: true })).ok, true);
+  assert.equal((await call("read_file", { path: "big.txt", start_line: 100 })).ok, false);
+});

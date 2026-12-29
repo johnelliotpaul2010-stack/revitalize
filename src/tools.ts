@@ -68,11 +68,11 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: "write_file",
     description: "Create a file, or replace a whole file. Creates folders as needed.",
-    parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] },
+    parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" }, confirm_shrink: { type: "boolean", description: "Only when deliberately replacing a file with something much shorter." } }, required: ["path", "content"] },
   },
   {
     name: "edit_file",
-    description: "Replace one exact piece of text in a file. old_text must appear exactly once; include enough surrounding lines to make it unique.",
+    description: "Replace one exact piece of text in a file. old_text must appear exactly once; include enough surrounding lines to make it unique. Copy the text without the line numbers read_file shows.",
     parameters: { type: "object", properties: { path: { type: "string" }, old_text: { type: "string" }, new_text: { type: "string" } }, required: ["path", "old_text", "new_text"] },
   },
   {
@@ -272,8 +272,9 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
         const buf = readFileSync(f);
         if (!isText(buf)) return { ok: false, output: "That's a binary file.", summary: `read ${ws.rel(f)} (binary)` };
         const lines = buf.toString("utf8").split("\n");
-        const from = Math.max(1, Number(a.start_line) || 1), to = Math.min(lines.length, Number(a.end_line) || from + 799);
+        const from = Math.max(1, Number(a.start_line) || 1), to = Math.min(lines.length, Math.max(from, Number(a.end_line) || from + 799));
         ctx.seen.add(f);
+        if (from > lines.length) return { ok: false, output: `${ws.rel(f)} has only ${lines.length} lines.`, summary: `read ${ws.rel(f)}: past the end` };
         const body = lines.slice(from - 1, to).map((l, i) => `${String(from + i).padStart(5)}  ${l}`).join("\n");
         const more = to < lines.length ? `\n… (${lines.length - to} more lines; read with start_line=${to + 1})` : "";
         return { ok: true, output: clip(body + more, 40_000), summary: `read ${ws.rel(f)}${from > 1 || to < lines.length ? ` (${from}-${to})` : ""}` };
@@ -308,6 +309,14 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
         const existed = existsSync(f);
         if (existed && !ctx.seen.has(f)) return { ok: false, output: "That file already exists and you haven't read it. Read it first, then use edit_file (or write_file if you mean to replace it).", summary: `write ${ws.rel(f)} refused (not read)` };
         const content = typeof a.content === "string" ? a.content : "";
+        if (existed) {
+          // Guard against a cut-off answer wiping a file: a big shrink must be meant.
+          const before = readFileSync(f, "utf8");
+          if (!content.trim() && before.trim()) return { ok: false, output: "That would empty the file. Use delete_file to remove it, or edit_file to change part of it.", summary: `write ${ws.rel(f)} refused (empty)` };
+          const was = before.split("\n").length, now = content.split("\n").length;
+          if (was > 40 && now < was * 0.5 && a.confirm_shrink !== true)
+            return { ok: false, output: `This would shrink ${ws.rel(f)} from ${was} to ${now} lines, which usually means part of the file is missing. For a change, use edit_file. If you really mean to replace it, call write_file again with confirm_shrink: true.`, summary: `write ${ws.rel(f)} refused (${was}→${now} lines)` };
+        }
         mkdirSync(dirname(f), { recursive: true });
         writeFileSync(f, content);
         ctx.seen.add(f);
@@ -320,6 +329,15 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
         if (!old) return { ok: false, output: "old_text is empty.", summary: `edit ${ws.rel(f)}: empty old_text` };
         const text = readFileSync(f, "utf8");
         const count = text.split(old).length - 1;
+        if (count === 0) {
+          // Forgive small copying slips: line numbers from read_file, or different indentation and trailing spaces.
+          const loose = looseEdit(text, old, neu);
+          if (typeof loose === "string") {
+            writeFileSync(f, loose);
+            return checked(f, loose, { ok: true, output: `Edited ${ws.rel(f)} (matched ignoring spacing; read it again before the next edit to it).`, summary: `edit ${ws.rel(f)} (~)` });
+          }
+          return { ok: false, output: `old_text wasn't found.${loose.hint}`, summary: `edit ${ws.rel(f)}: not found` };
+        }
         if (count !== 1) {
           return { ok: false, output: count === 0 ? "old_text wasn't found. Read the file again and copy the exact text (spaces and line breaks matter)." : `old_text appears ${count} times. Include more surrounding lines so it's unique.`, summary: `edit ${ws.rel(f)}: ${count === 0 ? "not found" : "not unique"}` };
         }
@@ -398,4 +416,37 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
   } catch (e) {
     return { ok: false, output: (e as Error).message, summary: `${name}: ${(e as Error).message.slice(0, 80)}` };
   }
+}
+
+const NUMBERED = /^ *\d+ {2}/;
+const strip = (t: string) => { const ls = t.split("\n"); return ls.every((l) => NUMBERED.test(l) || !l.trim()) && ls.some((l) => NUMBERED.test(l)) ? ls.map((l) => l.replace(NUMBERED, "")).join("\n") : t; };
+const indentOf = (l: string) => /^[ \t]*/.exec(l)![0];
+
+/** An edit that tolerates line-number prefixes and spacing differences, or a hint showing the nearest text. */
+export function looseEdit(text: string, oldText: string, newText: string): string | { hint: string } {
+  const old = strip(oldText), neu = strip(newText);
+  if (old !== oldText) { const n = text.split(old).length - 1; if (n === 1) return text.replace(old, () => neu); }
+  const file = text.split("\n");
+  const want = old.replace(/\n+$/, "").split("\n").map((l) => l.trim());
+  while (want.length && !want[0]) want.shift();
+  if (!want.length) return { hint: "" };
+  const hits: number[] = [];
+  for (let i = 0; i + want.length <= file.length; i++) {
+    let j = 0;
+    while (j < want.length && file[i + j].trim() === want[j]) j++;
+    if (j === want.length) hits.push(i);
+  }
+  if (hits.length === 1) {
+    const i = hits[0];
+    const oldFirst = old.split("\n").find((l) => l.trim()) ?? "";
+    const shift = indentOf(file[i]), had = indentOf(oldFirst);
+    const lines = neu.split("\n").map((l) => (l.trim() ? shift + (l.startsWith(had) ? l.slice(had.length) : l.trimStart()) : l));
+    return [...file.slice(0, i), ...lines, ...file.slice(i + want.length)].join("\n");
+  }
+  if (hits.length > 1) return { hint: ` Ignoring spacing it appears ${hits.length} times; include more lines.` };
+  // Show where the first line lives, so the next try copies the real text.
+  const first = want.find((l) => l.length > 3) ?? want[0];
+  const at = file.findIndex((l) => l.trim() === first) >= 0 ? file.findIndex((l) => l.trim() === first) : file.findIndex((l) => first.length > 8 && l.includes(first.slice(0, 24)));
+  if (at < 0) return { hint: " Read the file again and copy the exact text." };
+  return { hint: ` The closest match is near line ${at + 1}; the real text there is:\n${file.slice(Math.max(0, at - 2), at + want.length + 2).join("\n")}` };
 }
