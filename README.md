@@ -1,5 +1,7 @@
 # Omega AI
 
+**Use it online:** https://omega-ai-1gc.pages.dev (builds websites and apps in your browser with a live preview; bring a free NVIDIA key)
+
 Describe it, and Omega builds it. A free AI that builds websites and apps, tests them in a real browser, and automates tasks, running on your own computer on free AI models.
 
 **Website:** https://johnelliotpaul2010-stack.github.io/revitalize/
