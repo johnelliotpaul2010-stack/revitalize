@@ -278,6 +278,20 @@
   .modal input[type=password] { border: 1px solid var(--line2); background: var(--bg); color: var(--ink); border-radius: 10px; padding: 9px 12px; font: inherit; font-size: 16px; }
   .err { color: #d93025; font-size: 13.5px; margin: 10px 0 0; }
 </style>
+<style>
+  .prow { display: flex; align-items: center; border-radius: 9px; }
+  .prow:hover, .prow.cur { background: var(--hover); }
+  .prow.cur > button[data-p] { color: var(--ink); font-weight: 600; }
+  .chats .prow button[data-p] { flex: 1; min-width: 0; background: none; }
+  .chats .prow button[data-p]:hover { background: none; }
+  .chats button.pmenu { width: auto; flex: none; padding: 4px 9px; opacity: 0; font-size: 16px; line-height: 1; color: var(--ink3); }
+  .prow:hover .pmenu, .prow.cur .pmenu, .pmenu:focus-visible { opacity: 1; }
+  @media (hover: none) { .chats button.pmenu { opacity: 1; } }
+  .pedit { padding: 6px; border: 1px solid var(--line); border-radius: 10px; margin: 4px 0; background: var(--bg); }
+  .pedit input { width: 100%; box-sizing: border-box; border: 1px solid var(--line2); border-radius: 8px; padding: 6px 9px; font: inherit; font-size: 15px; background: var(--bg); color: var(--ink); }
+  .pedit-row { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .pedit-row .btn { padding: 4px 10px; font-size: 12.5px; }
+</style>
 </head>
 <body>
 <div class="app" id="app">
