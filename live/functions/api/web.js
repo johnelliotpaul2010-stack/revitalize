@@ -18,20 +18,24 @@ const getJson = (u) => fetch(u, { headers: UA, signal: AbortSignal.timeout(8000)
 const strip = (s) => decode(String(s || "").replace(/<[^>]+>/g, "")).trim();
 async function search(q) {
   const e = encodeURIComponent(q);
-  const codey = /\b(js|javascript|css|html|python|react|node|npm|api|error|function|code|sql|typescript|vue|svelte|regex|git)\b/i.test(q);
-  const [wiki, ddg, so, npm] = await Promise.all([
+  const codey = /\b(js|javascript|css|html|python|react|node|npm|api|error|function|code|sql|typescript|vue|svelte|regex|git|rust|go|java|bash|vite|next\.?js|tailwind|library|framework)\b/i.test(q);
+  const [wiki, ddg, so, npm, gh] = await Promise.all([
     getJson(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${e}&srlimit=5&format=json&origin=*`),
     getJson(`https://api.duckduckgo.com/?q=${e}&format=json&no_html=1&skip_disambig=1`),
     codey ? getJson(`https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&q=${e}&site=stackoverflow&pagesize=4`) : null,
     /\b(npm|package|library|librar(y|ies))\b/i.test(q) ? getJson(`https://registry.npmjs.org/-/v1/search?text=${e}&size=4`) : null,
+    codey ? getJson(`https://api.github.com/search/repositories?q=${e}&sort=stars&per_page=4`) : null,
   ]);
   const out = [];
   if (ddg?.AbstractText) out.push({ title: ddg.Heading || q, url: ddg.AbstractURL, snippet: ddg.AbstractText.slice(0, 400) });
   for (const t of (ddg?.Results || []).slice(0, 2)) if (t.FirstURL) out.push({ title: strip(t.Text), url: t.FirstURL, snippet: "" });
+  const code = [];
+  for (const r of gh?.items || []) code.push({ title: `${r.full_name} (GitHub, ★${r.stargazers_count})`, url: r.html_url, snippet: r.description || "" });
   for (const r of wiki?.query?.search || []) out.push({ title: r.title + " (Wikipedia)", url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(r.title.replace(/ /g, "_")), snippet: strip(r.snippet) });
-  for (const r of so?.items || []) out.push({ title: strip(r.title) + " (Stack Overflow)", url: r.link, snippet: `${r.is_answered ? "answered" : "unanswered"}, score ${r.score}, tags: ${(r.tags || []).join(", ")}` });
-  for (const r of npm?.objects || []) out.push({ title: `${r.package.name} (npm)`, url: r.package.links?.npm || `https://www.npmjs.com/package/${r.package.name}`, snippet: r.package.description || "" });
+  for (const r of so?.items || []) code.push({ title: strip(r.title) + " (Stack Overflow)", url: r.link, snippet: `${r.is_answered ? "answered" : "unanswered"}, score ${r.score}, tags: ${(r.tags || []).join(", ")}` });
+  for (const r of npm?.objects || []) code.push({ title: `${r.package.name} (npm)`, url: r.package.links?.npm || `https://www.npmjs.com/package/${r.package.name}`, snippet: r.package.description || "" });
   for (const t of (ddg?.RelatedTopics || []).flatMap((x) => x.Topics || [x]).slice(0, 4)) if (t.FirstURL && t.Text) out.push({ title: strip(t.Text).slice(0, 90), url: t.FirstURL, snippet: strip(t.Text) });
+  if (codey) out.unshift(...code); else out.push(...code);
   const seenUrl = new Set();
   return out.filter((r) => r.url && !seenUrl.has(r.url) && seenUrl.add(r.url)).slice(0, 10);
 }

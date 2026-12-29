@@ -297,3 +297,13 @@ test("version command prints omega-ai with version from package.json", async () 
   const help = execSync("node bin/omega.js --help", { encoding: "utf8" });
   assert.match(help, /version/);
 });
+
+test("research: web pages become readable text", async () => {
+  const { pageText } = await import("../src/research.ts");
+  const r = pageText("<html><head><title>Docs &amp; more</title><style>x{}</style></head><body><nav>menu</nav><h1>Intro</h1><p>Hello&nbsp;world</p><script>bad()</script><ul><li>one</li></ul></body></html>");
+  assert.equal(r.title, "Docs & more");
+  assert.match(r.text, /## Intro/);
+  assert.match(r.text, /Hello world/);
+  assert.match(r.text, /- one/);
+  assert.doesNotMatch(r.text, /bad\(\)|menu/);
+});
