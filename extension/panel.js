@@ -1,13 +1,13 @@
-// Side panel: shows Cobalt's page and carries out its browser actions in "Cobalt's tab".
+// Side panel: shows Omega's page and carries out its browser actions in "Omega's tab".
 import { snapshot, clickElement, typeInto, scrollPage } from "./page-tools.js";
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let conn = null; // { base, token }
-let cobaltTab = null; // the tab Cobalt opened and works in
+let omegaTab = null; // the tab Omega opened and works in
 let stopped = false;
 
-/** Only a Cobalt address on this computer is accepted. */
+/** Only a Omega address on this computer is accepted. */
 function parseAddress(raw) {
   let u;
   try {
@@ -28,7 +28,7 @@ function status(text, state) {
 async function api(path, body) {
   const r = await fetch(conn.base + path, {
     method: body ? "POST" : "GET",
-    headers: { "x-cobalt-token": conn.token, "content-type": "application/json" },
+    headers: { "x-omega-token": conn.token, "content-type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!r.ok) throw new Error(`${r.status}`);
@@ -38,15 +38,15 @@ async function api(path, body) {
 async function connect(c) {
   conn = c;
   stopped = false;
-  await api("/api/state"); // throws if the address or code is wrong, or Cobalt isn't running
-  await chrome.storage.local.set({ cobalt: c });
+  await api("/api/state"); // throws if the address or code is wrong, or Omega isn't running
+  await chrome.storage.local.set({ omega: c });
   $("setup").hidden = true;
   $("bar").hidden = false;
   const frame = document.createElement("iframe");
   frame.src = `${c.base}/?t=${encodeURIComponent(c.token)}`;
-  frame.title = "Cobalt";
+  frame.title = "Omega";
   $("main").replaceChildren(frame);
-  status("Connected · Cobalt can use a Chrome tab", "on");
+  status("Connected · Omega can use a Chrome tab", "on");
   bridgeLoop();
 }
 
@@ -68,10 +68,10 @@ async function bridgeLoop() {
       }
       if (typeof output === "string" && /^(Refused|No element|Can't)/.test(output)) ok = false;
       await api("/api/browser/result", { id: action.id, ok, output: String(output) });
-      status("Connected · Cobalt can use a Chrome tab", "on");
+      status("Connected · Omega can use a Chrome tab", "on");
     } catch {
       failures++;
-      status(failures > 2 ? "Can't reach Cobalt. Is `cobalt web` still running?" : "Reconnecting…", "");
+      status(failures > 2 ? "Can't reach Omega. Is `omega web` still running?" : "Reconnecting…", "");
       await sleep(Math.min(10_000, 1500 * failures));
     }
   }
@@ -86,11 +86,11 @@ async function tabAlive(id) {
   }
 }
 
-/** The tab to act on: Cobalt's own tab if it has one, else the tab you're looking at. */
+/** The tab to act on: Omega's own tab if it has one, else the tab you're looking at. */
 async function workTab() {
-  if (cobaltTab && (await tabAlive(cobaltTab))) return cobaltTab;
+  if (omegaTab && (await tabAlive(omegaTab))) return omegaTab;
   const [t] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!t || !/^https?:/.test(t.url || "")) throw new Error("Can't use this tab (Cobalt only works on normal web pages). Ask Cobalt to open an address first.");
+  if (!t || !/^https?:/.test(t.url || "")) throw new Error("Can't use this tab (Omega only works on normal web pages). Ask Omega to open an address first.");
   return t.id;
 }
 
@@ -113,11 +113,11 @@ async function perform(action, a) {
   if (action === "open") {
     const url = String(a.url || "");
     if (!/^https?:\/\//i.test(url)) return "Can't open that: only http and https addresses.";
-    if (cobaltTab && (await tabAlive(cobaltTab))) await chrome.tabs.update(cobaltTab, { url, active: true });
-    else cobaltTab = (await chrome.tabs.create({ url, active: true })).id;
-    await waitForLoad(cobaltTab);
+    if (omegaTab && (await tabAlive(omegaTab))) await chrome.tabs.update(omegaTab, { url, active: true });
+    else omegaTab = (await chrome.tabs.create({ url, active: true })).id;
+    await waitForLoad(omegaTab);
     await sleep(400); // let scripts on the page settle
-    return run(cobaltTab, snapshot);
+    return run(omegaTab, snapshot);
   }
   const tabId = await workTab();
   if (action === "read") return run(tabId, snapshot);
@@ -163,26 +163,26 @@ async function perform(action, a) {
 $("connect").onclick = async () => {
   const c = parseAddress($("addr").value);
   $("err").textContent = "";
-  if (!c) return ($("err").textContent = "That isn't a Cobalt address. It should look like http://localhost:4100/?t=…");
+  if (!c) return ($("err").textContent = "That isn't a Omega address. It should look like http://localhost:4100/?t=…");
   try {
     await connect(c);
   } catch {
-    $("err").textContent = "Couldn't reach Cobalt at that address. Is `cobalt web` running, and is the code complete?";
+    $("err").textContent = "Couldn't reach Omega at that address. Is `omega web` running, and is the code complete?";
   }
 };
 $("addr").addEventListener("keydown", (e) => e.key === "Enter" && $("connect").click());
 $("disconnect").onclick = async () => {
   stopped = true;
-  await chrome.storage.local.remove("cobalt");
+  await chrome.storage.local.remove("omega");
   location.reload();
 };
 
-// Reconnect to the last address (a new `cobalt web` run gets a new code, so this may fail; then show setup).
+// Reconnect to the last address (a new `omega web` run gets a new code, so this may fail; then show setup).
 const params = new URLSearchParams(location.search);
 const fromUrl = params.get("addr") && parseAddress(params.get("addr"));
-const saved = fromUrl || (await chrome.storage.local.get("cobalt")).cobalt;
+const saved = fromUrl || (await chrome.storage.local.get("omega")).omega;
 if (saved) {
   connect(saved).catch(() => {
-    $("err").textContent = "Cobalt was restarted, so it has a new address. Paste the new one.";
+    $("err").textContent = "Omega was restarted, so it has a new address. Paste the new one.";
   });
 }

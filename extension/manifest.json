@@ -1,14 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "Cobalt",
+  "name": "Omega",
   "version": "0.1.0",
-  "description": "Gives the Cobalt coding agent a Chrome tab: it opens the sites it builds, reads them, clicks and types to test them.",
+  "description": "Gives the Omega coding agent a Chrome tab: it opens the sites it builds, reads them, clicks and types to test them.",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "storage", "scripting", "tabs"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js" },
   "side_panel": { "default_path": "panel.html" },
-  "action": { "default_title": "Open Cobalt" },
+  "action": { "default_title": "Open Omega" },
   "content_scripts": [
     {
       "matches": ["http://localhost/*", "http://127.0.0.1/*", "http://*.localhost/*", "http://*.test/*"],

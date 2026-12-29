@@ -29,7 +29,7 @@ test("browser: bridge round trip, and a clear message when Chrome isn't connecte
 });
 
 test("browser tools: other sites need a yes to click; continuous mode stays local", async () => {
-  const ws = new Workspace(mkdtempSync(join(tmpdir(), "cobalt-b-")));
+  const ws = new Workspace(mkdtempSync(join(tmpdir(), "omega-b-")));
   const b = new Bridge();
   const asked: string[] = [];
   const ctx: ToolContext = { ws, seen: new Set(), continuous: false, browser: b, page: { url: "https://shop.example/cart" }, approve: async (w, d) => (asked.push(d), false) };

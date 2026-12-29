@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Cobalt</title>
+<title>Omega</title>
 <style>
   :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; background: #0d0f12; color: #e6e8eb; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif; }
@@ -31,18 +31,18 @@
 <div class="wrap">
   <div class="bar" id="bar" hidden>
     <span class="dot" id="dot"></span><span class="grow" id="status">Connecting…</span>
-    <button class="link" id="disconnect" title="Forget this Cobalt address">Disconnect</button>
+    <button class="link" id="disconnect" title="Forget this Omega address">Disconnect</button>
   </div>
   <div id="main">
     <div class="setup" id="setup">
-      <h1>Connect Cobalt</h1>
-      <p>This panel gives Cobalt a Chrome tab, so it can open the sites it builds and test them.</p>
+      <h1>Connect Omega</h1>
+      <p>This panel gives Omega a Chrome tab, so it can open the sites it builds and test them.</p>
       <ol>
-        <li>In your project folder, run <code>cobalt web --no-open</code></li>
+        <li>In your project folder, run <code>omega web --no-open</code></li>
         <li>Copy the address it prints (it starts with <code>http://localhost</code> and has a secret code)</li>
         <li>Paste it here</li>
       </ol>
-      <input id="addr" placeholder="http://localhost:4100/?t=…" autocomplete="off" spellcheck="false" aria-label="Cobalt address">
+      <input id="addr" placeholder="http://localhost:4100/?t=…" autocomplete="off" spellcheck="false" aria-label="Omega address">
       <button class="go" id="connect">Connect</button>
       <div class="err" id="err" role="alert"></div>
     </div>

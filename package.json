@@ -1,14 +1,14 @@
 {
-  "name": "cobalt",
+  "name": "omega-ai",
   "version": "0.1.0",
-  "description": "A coding agent that works in your terminal (and soon your browser), on free open models.",
+  "description": "Omega AI: a coding agent that builds websites and apps for you, on free models.",
   "type": "module",
   "bin": {
-    "cobalt": "bin/cobalt.js"
+    "omega": "bin/omega.js"
   },
   "scripts": {
     "test": "tsc && node --test test/*.test.ts",
-    "start": "node bin/cobalt.js",
+    "start": "node bin/omega.js",
     "check": "tsc"
   },
   "engines": {

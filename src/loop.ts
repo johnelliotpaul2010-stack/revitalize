@@ -1,6 +1,6 @@
 // Continuous mode: keep working toward a goal on its own.
 //   plan tasks → do one → check it → commit it locally → next … → plan more → until the goal is met.
-// State lives in .cobalt/ inside the project, so a run can be stopped and picked up later.
+// State lives in .omega/ inside the project, so a run can be stopped and picked up later.
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { newSession, runTurn, type AgentEvents } from "./agent.ts";
@@ -12,9 +12,9 @@ import { runChecks } from "./verify.ts";
 import type { Bridge } from "./browser.ts";
 
 export type Task = { text: string; state: " " | "x" | "!"; note?: string };
-export type LoopOptions = { goal?: string; maxTasks?: number; hours?: number; signal?: AbortSignal; events?: AgentEvents & { status?: (msg: string) => void }; browser?: Bridge; /** Asks the owner a question (web or terminal); without it, Cobalt decides and says so. */ ask?: Asker };
+export type LoopOptions = { goal?: string; maxTasks?: number; hours?: number; signal?: AbortSignal; events?: AgentEvents & { status?: (msg: string) => void }; browser?: Bridge; /** Asks the owner a question (web or terminal); without it, Omega decides and says so. */ ask?: Asker };
 
-const DIR = ".cobalt";
+const DIR = ".omega";
 
 export function parseTasks(md: string): { goal: string; tasks: Task[] } {
   const goal = /^Goal:\s*(.+)$/m.exec(md)?.[1]?.trim() ?? "";
@@ -27,7 +27,7 @@ export function parseTasks(md: string): { goal: string; tasks: Task[] } {
 }
 
 export function renderTasks(goal: string, tasks: Task[]) {
-  return `# Cobalt tasks\n\nGoal: ${goal}\n\n${tasks.map((t) => `- [${t.state}] ${t.text}${t.note ? "  — " + t.note : ""}`).join("\n")}\n\n[x] done · [!] couldn't finish (see note) · [ ] queued\n`;
+  return `# Omega tasks\n\nGoal: ${goal}\n\n${tasks.map((t) => `- [${t.state}] ${t.text}${t.note ? "  — " + t.note : ""}`).join("\n")}\n\n[x] done · [!] couldn't finish (see note) · [ ] queued\n`;
 }
 
 async function git(ws: Workspace, cmd: string) {
@@ -44,7 +44,7 @@ export async function runLoop(ws: Workspace, llm: LLM, o: LoopOptions) {
     state.goal = o.goal;
     state.tasks = [];
   }
-  if (!state.goal) throw new Error('No goal yet. Start with: cobalt loop "what you want built"');
+  if (!state.goal) throw new Error('No goal yet. Start with: omega loop "what you want built"');
   const save = () => writeFileSync(file, renderTasks(state.goal, state.tasks));
   const note = (m: string) => appendFileSync(log, `\n## ${new Date().toLocaleString()}\n${m}\n`);
   save();
@@ -60,8 +60,8 @@ export async function runLoop(ws: Workspace, llm: LLM, o: LoopOptions) {
     say("Writing a short spec for the goal…");
     try {
       spec = await writeSpec(ws, llm, state.goal, { ask: o.ask, signal: o.signal, say });
-      note("Spec written: .cobalt/spec.md");
-      say("Spec saved to .cobalt/spec.md.");
+      note("Spec written: .omega/spec.md");
+      say("Spec saved to .omega/spec.md.");
     } catch (e) {
       if (o.signal?.aborted) return { finished: 0, tasks: state.tasks };
       say(`Couldn't write a spec (${(e as Error).message.slice(0, 100)}); planning from the goal alone.`);
@@ -148,14 +148,14 @@ export async function runLoop(ws: Workspace, llm: LLM, o: LoopOptions) {
     save();
     note(`${ok ? "Done" : "Couldn't finish"}: ${next.text}\n\n${r.summary}`);
     await git(ws, "add -A");
-    const msg = `${ok ? "" : "[unfinished] "}${next.text.slice(0, 68)}\n\n${r.summary.slice(0, 2000)}\n\nMade by Cobalt (continuous mode).`;
-    const c = await runShell(`git commit -q -F -  <<'COBALT_MSG'\n${msg.replace(/COBALT_MSG/g, "")}\nCOBALT_MSG`, ws.root, 60);
+    const msg = `${ok ? "" : "[unfinished] "}${next.text.slice(0, 68)}\n\n${r.summary.slice(0, 2000)}\n\nMade by Omega (continuous mode).`;
+    const c = await runShell(`git commit -q -F -  <<'OMEGA_MSG'\n${msg.replace(/OMEGA_MSG/g, "")}\nOMEGA_MSG`, ws.root, 60);
     say(`${ok ? "✓ Done" : "✗ Couldn't finish"}: ${next.text}${c.code === 0 ? " (saved in git)" : ""}`);
     if (ok) finished++;
     // Three failures in a row usually means something outside the code is broken (network, setup). Pause.
     const lastThree = state.tasks.filter((t) => t.state !== " ").slice(-3);
     if (lastThree.length === 3 && lastThree.every((t) => t.state === "!")) {
-      say("Three tasks in a row couldn't be finished. Stopping so you can take a look (see .cobalt/log.md).");
+      say("Three tasks in a row couldn't be finished. Stopping so you can take a look (see .omega/log.md).");
       break;
     }
   }

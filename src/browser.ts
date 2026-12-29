@@ -1,4 +1,4 @@
-// Bridge to the Chrome extension: Cobalt queues a browser action, the extension (in Chrome's side panel)
+// Bridge to the Chrome extension: Omega queues a browser action, the extension (in Chrome's side panel)
 // picks it up, does it in a tab, and posts the result back. Safety rules for the web live here too.
 import { randomBytes } from "node:crypto";
 import type { ToolSpec } from "./llm.ts";
@@ -16,9 +16,9 @@ export class Bridge {
     return Date.now() - this.lastSeen < 35_000 || this.waiters.length > 0;
   }
 
-  /** Called by Cobalt's tools. Resolves when the extension reports back (or times out). */
+  /** Called by Omega's tools. Resolves when the extension reports back (or times out). */
   call(action: string, args: Record<string, unknown>, timeoutMs = 45_000): Promise<{ ok: boolean; output: string }> {
-    if (!this.connected) return Promise.resolve({ ok: false, output: "Chrome isn't connected. Open the Cobalt side panel in Chrome (see extension/README.md) and try again." });
+    if (!this.connected) return Promise.resolve({ ok: false, output: "Chrome isn't connected. Open the Omega side panel in Chrome (see extension/README.md) and try again." });
     const a: BrowserAction = { id: randomBytes(6).toString("hex"), action, args };
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
@@ -67,7 +67,7 @@ export class Bridge {
 export const BROWSER_SPECS: ToolSpec[] = [
   {
     name: "browser_open",
-    description: "Open a web address in Cobalt's Chrome tab (e.g. the local site you're building, http://localhost:3000). Returns the page as text.",
+    description: "Open a web address in Omega's Chrome tab (e.g. the local site you're building, http://localhost:3000). Returns the page as text.",
     parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
   },
   {
@@ -127,7 +127,7 @@ export function checkUrl(url: string, continuous: boolean): string | null {
   } catch {
     return "That isn't a full web address (include http:// or https://).";
   }
-  if (u.protocol !== "http:" && u.protocol !== "https:") return `Cobalt only opens http and https pages, not ${u.protocol}`;
+  if (u.protocol !== "http:" && u.protocol !== "https:") return `Omega only opens http and https pages, not ${u.protocol}`;
   if (u.username || u.password) return "Addresses with a username or password in them aren't allowed.";
   if (continuous && !isLocal(url)) return "Continuous mode only visits your own local sites (localhost). Ask the person to run this one in chat mode.";
   return null;

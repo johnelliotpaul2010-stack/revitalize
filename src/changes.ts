@@ -1,4 +1,4 @@
-// What Cobalt changed, and undoing it: per file (not yet saved in git) or per finished task (a commit).
+// What Omega changed, and undoing it: per file (not yet saved in git) or per finished task (a commit).
 // git runs with plain arguments (no shell), and only on files/commits git itself just listed.
 import { execFile } from "node:child_process";
 import { rmSync } from "node:fs";
@@ -19,7 +19,7 @@ export async function changedFiles(root: string): Promise<FileChange[] | null> {
   for (let i = 0; i < parts.length; i++) {
     const status = parts[i].slice(0, 2), path = parts[i].slice(3);
     if (status.startsWith("R")) i++; // a rename is followed by its old name
-    if (!path.startsWith(".cobalt/")) files.push({ status: status.trim() || "M", path });
+    if (!path.startsWith(".omega/")) files.push({ status: status.trim() || "M", path });
   }
   return files.slice(0, 300);
 }

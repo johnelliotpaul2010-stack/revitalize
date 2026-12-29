@@ -22,23 +22,27 @@ function hit(port: number, path: string, o: { method?: string; host?: string; he
 
 test("web: only our own page with the secret code can use it", async () => {
   const port = 4300 + Math.floor(Math.random() * 500);
-  const ws = new Workspace(mkdtempSync(join(tmpdir(), "cobalt-web-")));
+  const ws = new Workspace(mkdtempSync(join(tmpdir(), "omega-web-")));
   const w = await startWeb(ws, new LLM({ apiKey: "x", baseUrl: "http://127.0.0.1:9", models: ["m"] }), port);
   const t = new URL(w.url).searchParams.get("t")!;
   try {
     assert.equal((await hit(port, "/")).status, 401, "no code");
     assert.equal((await hit(port, "/?t=wrong" + t.slice(5))).status, 401, "wrong code");
     assert.equal((await hit(port, "/?t=" + t, { host: "evil.example:" + port })).status, 403, "DNS rebinding");
-    const page = await hit(port, "/?t=" + t);
+    // The code in the address is swapped for a sign-in cookie, then the page loads with it.
+    const signin = await hit(port, "/?t=" + t);
+    assert.equal(signin.status, 302);
+    const page = await hit(port, "/", { headers: { cookie: "omega_session=" + t } });
     assert.equal(page.status, 200);
-    assert.match(page.body, /<title>Cobalt<\/title>/);
+    assert.match(page.body, /<title>Omega<\/title>/);
+    assert.equal((await hit(port, "/", { headers: { cookie: "omega_session=bad" } })).status, 401, "wrong cookie");
     assert.equal((await hit(port, "/api/state")).status, 401, "API without code");
-    const st = await hit(port, "/api/state", { headers: { "x-cobalt-token": t } });
+    const st = await hit(port, "/api/state", { headers: { "x-omega-token": t } });
     assert.equal(st.status, 200);
     assert.equal(JSON.parse(st.body).root, ws.root);
     // A form post from another site can't send JSON with our header; plain posts are refused.
     assert.equal((await hit(port, "/api/chat?t=" + t, { method: "POST", headers: { "content-type": "text/plain" }, body: '{"text":"hi"}' })).status, 415);
-    assert.equal((await hit(port, "/api/chat", { method: "POST", headers: { "x-cobalt-token": t, "content-type": "application/json" }, body: '{"text":""}' })).status, 400);
+    assert.equal((await hit(port, "/api/chat", { method: "POST", headers: { "x-omega-token": t, "content-type": "application/json" }, body: '{"text":""}' })).status, 400);
   } finally {
     await w.close();
   }
@@ -50,7 +54,7 @@ test("changes: list, diff and undo a file; undo a finished task with a reversing
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { execSync } = await import("node:child_process");
-  const root = mkdtempSync(join(tmpdir(), "cobalt-chg-"));
+  const root = mkdtempSync(join(tmpdir(), "omega-chg-"));
   const sh = (c: string) => execSync(c, { cwd: root, stdio: "pipe" }).toString();
   sh("git init -q && git config user.email t@t && git config user.name t");
   writeFileSync(join(root, "a.txt"), "one\n");

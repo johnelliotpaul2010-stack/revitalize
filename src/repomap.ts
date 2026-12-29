@@ -1,10 +1,10 @@
 // A quick map of the project (files and their main definitions) built without the model, plus
-// project notes Cobalt saved earlier. Both go into the instructions so it starts each task knowing
+// project notes Omega saved earlier. Both go into the instructions so it starts each task knowing
 // where things are instead of spending steps exploring.
 import { existsSync, readdirSync, readFileSync, statSync, appendFileSync, mkdirSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 
-const SKIP = new Set([".git", "node_modules", "dist", "build", ".next", ".turbo", ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".cobalt", ".cobalt-scratch", "vendor", ".idea", ".vscode"]);
+const SKIP = new Set([".git", "node_modules", "dist", "build", ".next", ".turbo", ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".omega", ".omega-scratch", "vendor", ".idea", ".vscode"]);
 const CODE = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".py", ".go", ".rs", ".java", ".kt", ".rb", ".php", ".cs", ".swift", ".c", ".h", ".cpp", ".vue", ".svelte"]);
 
 const PATTERNS: [RegExp, RegExp[]][] = [
@@ -82,9 +82,9 @@ export function repoMap(root: string, budget = 6000): string {
   return out.trim();
 }
 
-// ---------- project memory: .cobalt/memory.md ----------
+// ---------- project memory: .omega/memory.md ----------
 export function memoryFile(root: string) {
-  return join(root, ".cobalt", "memory.md");
+  return join(root, ".omega", "memory.md");
 }
 
 export function readMemory(root: string, budget = 3000): string {
@@ -104,9 +104,9 @@ export function remember(root: string, note: string) {
   const clean = note.replace(/\s+/g, " ").trim().slice(0, 300);
   if (!clean) return false;
   if (readMemory(root, 100_000).includes(clean)) return true;
-  mkdirSync(join(root, ".cobalt"), { recursive: true });
+  mkdirSync(join(root, ".omega"), { recursive: true });
   const f = memoryFile(root);
-  if (!existsSync(f)) appendFileSync(f, "# Cobalt's notes about this project\n\nThings learned while working here. Edit or delete freely.\n\n");
+  if (!existsSync(f)) appendFileSync(f, "# Omega's notes about this project\n\nThings learned while working here. Edit or delete freely.\n\n");
   appendFileSync(f, `- ${clean}\n`);
   return true;
 }

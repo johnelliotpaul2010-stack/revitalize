@@ -1,8 +1,8 @@
 // Terminal interface.
-//   cobalt                     chat about the current folder
-//   cobalt "add a login page"  do one task, then exit
-//   cobalt loop "goal"         keep working toward a goal on its own (continuous mode)
-//   cobalt review [#pr|ref]    review a change for bugs
+//   omega                     chat about the current folder
+//   omega "add a login page"  do one task, then exit
+//   omega loop "goal"         keep working toward a goal on its own (continuous mode)
+//   omega review [#pr|ref]    review a change for bugs
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout, argv, exit } from "node:process";
 import { newSession, runTurn, type AgentEvents } from "./agent.ts";
@@ -11,6 +11,11 @@ import { LLM } from "./llm.ts";
 import { runLoop } from "./loop.ts";
 import { startWeb } from "./web.ts";
 import { commentOnPr, formatFindings, review } from "./review.ts";
+import { benchmark, pickTeam, saveTeam, TEAM_FILE } from "./models.ts";
+import { PROVIDERS, providerKey } from "./providers.ts";
+import { chmodSync, mkdirSync as mkdirS, writeFileSync as writeF } from "node:fs";
+import { homedir } from "node:os";
+import { join as joinP } from "node:path";
 import { spawn } from "node:child_process";
 import { Workspace, type ToolResult } from "./tools.ts";
 
@@ -18,16 +23,21 @@ const tty = stdout.isTTY;
 const c = (code: string) => (s: string) => (tty ? `\x1b[${code}m${s}\x1b[0m` : s);
 const dim = c("2"), bold = c("1"), blue = c("34"), green = c("32"), red = c("31"), yellow = c("33");
 
-const HELP = `${bold("Cobalt")}: a coding agent for this folder.
+const HELP = `${bold("Omega")}: a coding agent for this folder.
 
-  cobalt                         chat: ask for changes, answer its questions
-  cobalt "task"                  do one task, then exit
-  cobalt loop "goal"             continuous: plan, build, test and commit until the goal is met
-  cobalt loop                    pick up the last continuous run where it stopped
-  cobalt web                     open Cobalt in your browser (only this computer can reach it)
-  cobalt review                  review your unsaved changes (or this branch) for bugs
-  cobalt review 42               review GitHub pull request #42 (needs the gh tool)
-  cobalt review <branch|commit>  review a branch or commit
+  omega                         open the Omega app in your browser
+  omega chat                    chat in the terminal instead
+  omega autostart on|off        start Omega when you log in (so the installed app always works)
+  omega "task"                  do one task, then exit
+  omega loop "goal"             continuous: plan, build, test and commit until the goal is met
+  omega loop                    pick up the last continuous run where it stopped
+  omega web                     open Omega in your browser (only this computer can reach it)
+  omega keys                    free model services: which have a key, where to get one
+  omega keys add <service>      save a key for a service (typed hidden, stored in ~/.ai-keys)
+  omega models                  test every free model and pick the team (a few minutes)
+  omega review                  review your unsaved changes (or this branch) for bugs
+  omega review 42               review GitHub pull request #42 (needs the gh tool)
+  omega review <branch|commit>  review a branch or commit
 
 Options
   --dir <folder>      work in another folder (default: here)
@@ -120,23 +130,90 @@ const approve = async (what: string, detail: string) => {
   return a === "y" || a === "yes";
 };
 
-const [first, ...more] = o.rest;
-console.log(dim(`Cobalt · ${ws.root} · ${llm.model}`));
+const [first0, ...more] = o.rest;
+// Omega is website-first: plain `omega` opens the app. `omega chat` is the terminal chat.
+const first = first0 === undefined ? "web" : first0 === "chat" ? undefined : first0;
+console.log(dim(`Omega · ${ws.root} · ${llm.model}`));
 
+if (first === "autostart") {
+  const { autostart } = await import("./autostart.ts");
+  console.log(await autostart(more[0] === "off" ? "off" : more[0] === "on" ? "on" : "status", o.port));
+  exit(0);
+}
 if (first === "web") {
+  // Already running (e.g. started at login)? Just open it.
+  const running = await fetch(`http://127.0.0.1:${o.port}/api/ping`, { signal: AbortSignal.timeout(800) }).then((r) => r.ok).catch(() => false);
+  if (running) {
+    if (o.open) spawn(process.platform === "darwin" ? "open" : "xdg-open", [`http://localhost:${o.port}/`], { stdio: "ignore", detached: true }).unref();
+    console.log(`Omega is already running: http://localhost:${o.port}/`);
+    exit(0);
+  }
   rl?.close();
   try {
     const w = await startWeb(ws, llm, o.port, {
       yes: o.yes,
       open: o.open ? (url) => spawn(process.platform === "darwin" ? "open" : "xdg-open", [url], { stdio: "ignore", detached: true }).unref() : undefined,
     });
-    console.log(`\n  ${bold("Cobalt is open in your browser:")}\n  ${w.url}\n\n  ${dim("Only this computer can reach it. Keep this window open; Ctrl-C to quit.")}\n`);
+    console.log(`\n  ${bold("Omega is open in your browser:")}\n  ${w.url}\n\n  ${dim("Only this computer can reach it. Keep this window open; Ctrl-C to quit.")}\n`);
   } catch (e) {
     console.error(red((e as Error).message.includes("EADDRINUSE") ? `Port ${o.port} is busy. Try --port ${o.port + 1}.` : (e as Error).message));
     exit(1);
   }
   process.removeAllListeners("SIGINT");
   process.on("SIGINT", () => exit(0));
+} else if (first === "keys") {
+  if (more[0] === "add") {
+    const p = PROVIDERS.find((x) => x.id === more[1]);
+    if (!p) {
+      console.log(`Which service? One of: ${PROVIDERS.map((x) => x.id).join(", ")}`);
+      exit(1);
+    }
+    console.log(`Get a free key at: ${p.signup}`);
+    // Read without echoing, so the key isn't shown on screen or kept in the terminal history.
+    const key = await new Promise<string>((resolve) => {
+      stdout.write(`Paste your ${p.name} key (hidden), then Enter: `);
+      let buf = "";
+      stdin.setRawMode?.(true);
+      stdin.resume();
+      stdin.setEncoding("utf8");
+      stdin.on("data", (ch: string) => {
+        for (const c of ch) {
+          if (c === "\r" || c === "\n") {
+            stdin.setRawMode?.(false);
+            stdin.pause();
+            stdout.write("\n");
+            return resolve(buf.trim());
+          }
+          if (c === "\u0003") exit(130);
+          if (c === "\u007f") buf = buf.slice(0, -1);
+          else buf += c;
+        }
+      });
+    });
+    if (!key || /\s/.test(key)) {
+      console.log(red("That doesn't look like a key; nothing saved."));
+      exit(1);
+    }
+    const dir = joinP(homedir(), ".ai-keys");
+    mkdirS(dir, { recursive: true, mode: 0o700 });
+    const f = joinP(dir, `${p.id}.env`);
+    writeF(f, `${p.keyVar}=${key}\n`, { mode: 0o600 });
+    chmodSync(f, 0o600);
+    console.log(green(`Saved to ${f} (only you can read it).`) + ` Now run ${bold("omega models")} to test its models and add the good ones to the team.`);
+    exit(0);
+  }
+  console.log(bold("Free model services") + dim("  (more keys = a bigger team that covers for each other)\n"));
+  for (const p of PROVIDERS) console.log(`  ${providerKey(p) ? green("✓ key ") : dim("no key")}  ${p.name.padEnd(14)} ${dim(p.signup)}`);
+  console.log(`\n  Add one: ${bold("omega keys add groq")}   then: ${bold("omega models")}`);
+  exit(0);
+} else if (first === "models") {
+  rl?.close();
+  console.log(dim("Testing every chat model at once on 3 coding tasks (their code is run against checks)…\n"));
+  const results = await benchmark(loadConfig(), { onResult: (r) => console.log(`  ${r.accuracy >= 0.66 ? green("✓") : red("✗")} ${r.model.padEnd(46)} ${String(Math.round(r.accuracy * 100)).padStart(3)}%  ${r.seconds ? r.seconds.toFixed(1) + "s" : ""} ${dim(r.note)}`) });
+  saveTeam(results);
+  const team = pickTeam(results);
+  console.log(`\n${bold(`Team: ${team.length} model(s)`)}, best first:\n  ${team.join("\n  ") || "(none passed; keeping the built-in list)"}\n${dim("Saved to " + TEAM_FILE + ". Omega races them and rests any that fail.")}`);
+  exit(0);
 } else if (first === "review") {
   rl?.close();
   const t0 = Date.now();
@@ -161,9 +238,9 @@ if (first === "web") {
 } else if (first === "loop") {
   const goal = more.join(" ").trim() || undefined;
   try {
-    const ask = rl ? async (q: string) => (await rl.question(`\n${yellow("? " + q)}\n  ${dim("(Enter to let Cobalt decide)")} `)).trim() : undefined;
+    const ask = rl ? async (q: string) => (await rl.question(`\n${yellow("? " + q)}\n  ${dim("(Enter to let Omega decide)")} `)).trim() : undefined;
     const r = await runLoop(ws, llm, { goal, maxTasks: o.maxTasks, hours: o.hours, signal: ctrl.signal, events: events(), ask });
-    console.log("\n" + bold(`Finished ${r.finished} task(s).`) + dim(" Progress: .cobalt/tasks.md · details: .cobalt/log.md · review: git log"));
+    console.log("\n" + bold(`Finished ${r.finished} task(s).`) + dim(" Progress: .omega/tasks.md · details: .omega/log.md · review: git log"));
   } catch (e) {
     console.error(red((e as Error).message));
     exit(1);

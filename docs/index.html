@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Omega AI: builds websites and apps for you</title>
+<meta name="description" content="Omega AI is a free coding agent that builds websites and apps, tests them in your browser and automates tasks. It runs on your own computer on free AI models.">
+<link rel="icon" href="icon.png">
+<style>
+  :root { --ink:#16171d; --ink2:#525866; --line:#e7e8ee; --accent:#5b5ef0; --soft:#f4f4ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif; color: var(--ink); background: #fff; -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  nav { display: flex; align-items: center; gap: 10px; padding: 20px 0; }
+  nav img { width: 32px; height: 32px; border-radius: 9px; }
+  nav b { font-size: 20px; flex: 1; }
+  nav a { color: var(--ink2); text-decoration: none; margin-left: 18px; font-size: 15px; }
+  .hero { text-align: center; padding: 64px 0 40px; background: radial-gradient(1000px 400px at 50% 0, #eceeff, transparent); }
+  .hero h1 { font-size: clamp(36px, 6vw, 60px); line-height: 1.08; letter-spacing: -.035em; margin: 0 0 18px; }
+  .hero h1 span { background: linear-gradient(90deg, #5b5ef0, #a45bf0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p { font-size: 20px; color: var(--ink2); max-width: 640px; margin: 0 auto 30px; }
+  .install { display: inline-flex; align-items: center; gap: 12px; background: #16171d; color: #e8e9ff; border-radius: 14px; padding: 14px 16px 14px 20px; font: 15px ui-monospace, SFMono-Regular, Menlo, monospace; max-width: 100%; overflow: auto; text-align: left; }
+  .install button { font: 600 14px system-ui; border: 0; border-radius: 9px; padding: 8px 14px; background: var(--accent); color: #fff; cursor: pointer; white-space: nowrap; }
+  .small { font-size: 14px; color: var(--ink2); margin-top: 12px; }
+  .shot { margin: 48px auto 0; max-width: 1000px; border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(40,40,120,.15); overflow: hidden; }
+  .shot img { display: block; width: 100%; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; padding: 72px 0 40px; }
+  .card { border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+  .card h3 { margin: 10px 0 6px; font-size: 18px; }
+  .card p { margin: 0; color: var(--ink2); font-size: 15.5px; }
+  .ico { width: 38px; height: 38px; border-radius: 10px; background: var(--soft); color: var(--accent); display: grid; place-items: center; font-size: 20px; }
+  h2 { font-size: 32px; letter-spacing: -.02em; text-align: center; margin: 40px 0 8px; }
+  .steps { max-width: 720px; margin: 0 auto; padding: 10px 0 60px; counter-reset: s; }
+  .steps li { list-style: none; position: relative; padding: 14px 0 14px 52px; border-bottom: 1px solid var(--line); }
+  .steps li::before { counter-increment: s; content: counter(s); position: absolute; left: 0; top: 14px; width: 34px; height: 34px; border-radius: 50%; background: var(--soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; }
+  code { background: var(--soft); padding: 2px 6px; border-radius: 6px; font-size: 14.5px; }
+  footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--ink2); font-size: 14px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav><img src="icon.png" alt=""><b>Omega AI</b><a href="#features">Features</a><a href="#install">Install</a><a href="https://github.com/johnelliotpaul2010-stack/revitalize">GitHub</a></nav>
+</div>
+<header class="hero">
+  <div class="wrap">
+    <h1>Describe it. <span>Omega builds it.</span></h1>
+    <p>A free AI that builds websites and apps for you, tests them in a real browser, and automates your tasks. It runs on your own computer.</p>
+    <div class="install" id="install"><span id="cmd">curl -fsSL https://johnelliotpaul2010-stack.github.io/revitalize/install.sh | sh</span><button id="copy">Copy</button></div>
+    <div class="small">Paste into Terminal on a Mac. Needs <a href="https://nodejs.org">Node.js 24+</a> and a free <a href="https://build.nvidia.com">NVIDIA AI key</a>.</div>
+    <div class="shot"><img src="screenshot.png" alt="The Omega app: chats on the left, a conversation in the middle"></div>
+  </div>
+</header>
+<main class="wrap">
+  <section class="grid" id="features">
+    <div class="card"><div class="ico">⚒</div><h3>Build mode</h3><p>Describe an app. Omega plans it into steps, builds each one, tests it, and saves it, on its own until it's done.</p></div>
+    <div class="card"><div class="ico">◧</div><h3>Live preview</h3><p>Watch your site or app appear next to the chat, and update as Omega works.</p></div>
+    <div class="card"><div class="ico">↻</div><h3>Automations</h3><p>Jobs on a schedule: "every morning, update dependencies and run the tests."</p></div>
+    <div class="card"><div class="ico">✓</div><h3>Careful and checkable</h3><p>Every file it writes is syntax-checked, every step is tested, and every change can be seen and undone in one click.</p></div>
+    <div class="card"><div class="ico">⚡</div><h3>A team of free models</h3><p>Omega races several free AI models and uses whichever answers first. If one fails, the others carry on.</p></div>
+    <div class="card"><div class="ico">🔒</div><h3>Private and sandboxed</h3><p>Your code stays on your computer. Commands run in the macOS sandbox, and Omega never publishes or deploys without you.</p></div>
+  </section>
+  <h2>Get started in a minute</h2>
+  <ol class="steps">
+    <li>Install: paste the command above into Terminal.</li>
+    <li>Get a free AI key at <a href="https://build.nvidia.com">build.nvidia.com</a>, then run <code>omega keys add nvidia</code>.</li>
+    <li>Run <code>omega</code>. It opens in your browser. Click <b>Install Omega app</b> in the sidebar for a Dock icon.</li>
+    <li>Optional: <code>omega autostart on</code> starts Omega whenever you log in.</li>
+  </ol>
+</main>
+<footer>Omega AI · free and open source · runs on your computer</footer>
+<script>
+  document.getElementById("copy").onclick = async (e) => {
+    await navigator.clipboard.writeText(document.getElementById("cmd").textContent);
+    e.target.textContent = "Copied";
+    setTimeout(() => (e.target.textContent = "Copy"), 1500);
+  };
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
-// On macOS every command Cobalt runs goes through the system sandbox (sandbox-exec). Even a script
+// On macOS every command Omega runs goes through the system sandbox (sandbox-exec). Even a script
 // (python, node) can then only write inside the project and temp/cache folders, can't read keys or
-// passwords, and can't stop programs it didn't start. Set COBALT_SANDBOX=0 to turn it off.
+// passwords, and can't stop programs it didn't start. Set OMEGA_SANDBOX=0 to turn it off.
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ const SBX = "/usr/bin/sandbox-exec";
 const q = (p: string) => JSON.stringify(p); // sandbox profiles take double-quoted strings
 
 export function sandboxAvailable() {
-  return process.platform === "darwin" && existsSync(SBX) && process.env.COBALT_SANDBOX !== "0";
+  return process.platform === "darwin" && existsSync(SBX) && process.env.OMEGA_SANDBOX !== "0";
 }
 
 export function profile(root: string) {

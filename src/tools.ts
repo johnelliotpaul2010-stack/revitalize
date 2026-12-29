@@ -11,7 +11,7 @@ import type { Processes } from "./processes.ts";
 import { remember } from "./repomap.ts";
 import { syntaxError } from "./syntax.ts";
 
-const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", ".next", ".turbo", ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".cobalt-scratch"]);
+const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", ".next", ".turbo", ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".omega-scratch"]);
 const SECRET = /(^|\/)(\.env(\..*)?|.*\.pem|.*\.key|id_rsa.*|id_ed25519.*|\.npmrc|\.netrc|credentials(\.json)?|secrets?\.(json|ya?ml|toml))$/i;
 const MAX_OUT = 12_000;
 
@@ -40,8 +40,8 @@ export class Workspace {
     const real = join(realpathSync(probe), relative(probe, abs));
     if (real !== this.root && !real.startsWith(this.root + sep)) throw new Error(`"${p}" is outside the project folder.`);
     const rel = relative(this.root, real);
-    if (SECRET.test(rel)) throw new Error(`"${rel}" looks like a secrets file; Cobalt doesn't open those.`);
-    if (forWrite && (rel === ".git" || rel.startsWith(".git" + sep))) throw new Error("Cobalt doesn't edit inside .git.");
+    if (SECRET.test(rel)) throw new Error(`"${rel}" looks like a secrets file; Omega doesn't open those.`);
+    if (forWrite && (rel === ".git" || rel.startsWith(".git" + sep))) throw new Error("Omega doesn't edit inside .git.");
     return real;
   }
   rel(abs: string) {
@@ -160,7 +160,7 @@ function isText(buf: Buffer) {
   return !buf.subarray(0, 8000).includes(0);
 }
 
-/** Environment for commands: no API keys or tokens from Cobalt's own environment leak into them. */
+/** Environment for commands: no API keys or tokens from Omega's own environment leak into them. */
 export function childEnv() {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL/i.test(k)) env[k] = v;
@@ -205,9 +205,9 @@ export type ToolContext = {
   signal?: AbortSignal;
   /** Files read during this task: edits to unread files are refused (read first, then edit). */
   seen: Set<string>;
-  /** Chrome extension bridge, when Cobalt runs as a website with the extension connected. */
+  /** Chrome extension bridge, when Omega runs as a website with the extension connected. */
   browser?: Bridge;
-  /** Address of the page Cobalt's tab is on (kept from the last browser result). */
+  /** Address of the page Omega's tab is on (kept from the last browser result). */
   page?: { url: string };
   /** Background programs (dev servers) started in this task or chat. */
   procs?: Processes;
@@ -216,7 +216,7 @@ export type ToolContext = {
 };
 
 async function browserTool(name: string, a: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
-  if (!ctx.browser) return { ok: false, output: "There's no browser in this session. Browser tools work when Cobalt runs with `cobalt web` and the Chrome extension is open.", summary: `${name}: no browser` };
+  if (!ctx.browser) return { ok: false, output: "There's no browser in this session. Browser tools work when Omega runs with `omega web` and the Chrome extension is open.", summary: `${name}: no browser` };
   const page = ctx.page ?? (ctx.page = { url: "" });
   if (name === "browser_open") {
     const url = typeof a.url === "string" ? a.url.trim() : "";
@@ -340,7 +340,7 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
         const cmd = s("command").trim().replace(/\s*\|\|\s*(true|:|exit 0)\s*$/, "");
         if (!cmd) return { ok: false, output: "Empty command.", summary: "run (empty)" };
         const v: Verdict = judge(cmd, ws.root);
-        if (v.level === "block") return { ok: false, output: `Blocked: this command ${v.reason}. Cobalt never runs that. Find another way, or leave it for the person and mention it in your summary.`, summary: `$ ${cmd} → blocked (${v.reason})` };
+        if (v.level === "block") return { ok: false, output: `Blocked: this command ${v.reason}. Omega never runs that. Find another way, or leave it for the person and mention it in your summary.`, summary: `$ ${cmd} → blocked (${v.reason})` };
         if (v.level === "ask") {
           const yes = !ctx.continuous && (await ctx.approve("Run a command", `${cmd}\n(${v.reason})`));
           if (!yes) return { ok: false, output: ctx.continuous ? `Not run: ${v.reason}, and continuous mode only runs ordinary dev commands. Use another way, or note it for the person in your summary.` : "The person said no. Use another way.", summary: `$ ${cmd} → not run (${v.reason})` };
@@ -379,7 +379,7 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
       }
       case "remember": {
         const okSaved = remember(ws.root, s("note"));
-        return { ok: okSaved, output: okSaved ? "Saved to .cobalt/memory.md." : "Empty note.", summary: "remember: " + s("note").slice(0, 60) };
+        return { ok: okSaved, output: okSaved ? "Saved to .omega/memory.md." : "Empty note.", summary: "remember: " + s("note").slice(0, 60) };
       }
       case "done":
         return { ok: true, output: "Finished.", summary: "done", done: true };

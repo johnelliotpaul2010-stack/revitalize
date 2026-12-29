@@ -1,6 +1,6 @@
-// Test helper: starts a separate headless Chrome, loads the Cobalt extension through the DevTools protocol
+// Test helper: starts a separate headless Chrome, loads the Omega extension through the DevTools protocol
 // (Chrome 137+ ignores --load-extension), and opens its panel. Usage:
-//   node scripts/chrome-with-extension.mjs <extension dir> "?addr=<encoded cobalt address>" <profile dir> <debug port>
+//   node scripts/chrome-with-extension.mjs <extension dir> "?addr=<encoded omega address>" <profile dir> <debug port>
 import { spawn } from "node:child_process";
 const [extPath, panelQuery, profile, port] = process.argv.slice(2);
 const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", [

@@ -15,6 +15,8 @@ export type AgentEvents = {
   toolEnd?: (name: string, r: ToolResult) => void;
   /** Background notes (model switches, trimming). */
   notice?: (msg: string) => void;
+  /** Words of the reply as they arrive (shown live; `text` follows with the whole reply). */
+  delta?: (t: string) => void;
 };
 
 export type RunResult = { status: "done" | "replied" | "gave_up" | "stopped" | "error"; summary: string; steps: number; tasks?: string[]; data?: unknown };
@@ -80,7 +82,7 @@ export async function runTurn(
     }
     let reply;
     try {
-      reply = await s.llm.chat(s.messages, tools, opts.signal);
+      reply = await s.llm.chat(s.messages, tools, opts.signal, ev.delta);
     } catch (e) {
       const msg = (e as Error).message;
       return { status: opts.signal?.aborted ? "stopped" : "error", summary: msg, steps: step };

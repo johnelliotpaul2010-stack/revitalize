@@ -1,5 +1,5 @@
 // Before a new goal: ask what's unclear (if someone is there to answer), then write a short spec
-// (.cobalt/spec.md) that the planner and every task follow. Two quick model calls, no tools.
+// (.omega/spec.md) that the planner and every task follow. Two quick model calls, no tools.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { LLM } from "./llm.ts";
@@ -9,7 +9,7 @@ import type { Workspace } from "./tools.ts";
 export type Asker = (question: string) => Promise<string>;
 
 export function specFile(root: string) {
-  return join(root, ".cobalt", "spec.md");
+  return join(root, ".omega", "spec.md");
 }
 
 /** The saved spec, if it was written for this goal. */

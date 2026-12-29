@@ -10,8 +10,8 @@ import { sandboxAvailable } from "../src/sandbox.ts";
 const skip = !sandboxAvailable() && "macOS sandbox not available here";
 
 test("sandbox: scripts can't write outside the project, read keys, or stop other programs", { skip }, async () => {
-  const root = mkdtempSync(join(tmpdir(), "cobalt-sbx-"));
-  const outside = join(homedir(), `cobalt-sbx-escape-${process.pid}.txt`);
+  const root = mkdtempSync(join(tmpdir(), "omega-sbx-"));
+  const outside = join(homedir(), `omega-sbx-escape-${process.pid}.txt`);
   const victim = spawn("sleep", ["60"]);
   try {
     const r = await runShell(
@@ -34,8 +34,8 @@ test("sandbox: scripts can't write outside the project, read keys, or stop other
   }
 });
 
-test("commands don't see Cobalt's API key", async () => {
+test("commands don't see Omega's API key", async () => {
   process.env.NVIDIA_API_KEY ??= "test-key-value";
-  const r = await runShell("env", mkdtempSync(join(tmpdir(), "cobalt-env-")), 10);
+  const r = await runShell("env", mkdtempSync(join(tmpdir(), "omega-env-")), 10);
   assert.doesNotMatch(r.out, /NVIDIA_API_KEY/);
 });

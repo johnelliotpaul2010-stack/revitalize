@@ -1,15 +1,31 @@
-# Cobalt
+# Omega AI
+
+Describe it, and Omega builds it. A free AI that builds websites and apps, tests them in a real browser, and automates tasks, running on your own computer on free AI models.
+
+**Website:** https://johnelliotpaul2010-stack.github.io/revitalize/
+
+## Install (Mac)
+
+```sh
+curl -fsSL https://johnelliotpaul2010-stack.github.io/revitalize/install.sh | sh
+omega keys add nvidia     # free key from https://build.nvidia.com
+omega                     # opens the app; click "Install Omega app" for a Dock icon
+omega autostart on        # optional: start Omega when you log in
+```
+
+Needs Node.js 24+ and git.
+
 
 A coding agent that works in your project folder: it reads the code, makes changes, runs the tests, fixes what breaks, and keeps going. It runs on free open models (NVIDIA's catalog by default).
 
 ## Use it
 
 ```sh
-cobalt                      # chat about the current folder
-cobalt "add a login page"   # do one task, then exit
-cobalt loop "a blog with comments and tests"   # keep working on its own until the goal is met
-cobalt loop                 # pick up where the last loop stopped
-cobalt web                  # the same thing in your browser
+omega                      # chat about the current folder
+omega "add a login page"   # do one task, then exit
+omega loop "a blog with comments and tests"   # keep working on its own until the goal is met
+omega loop                 # pick up where the last loop stopped
+omega web                  # the same thing in your browser
 ```
 
 Options: `--dir <folder>`, `--model <id>`, `--yes` (chat: allow commands outside the safe list), `--max-tasks <n>`, `--hours <n>`.
@@ -18,17 +34,17 @@ Ctrl-C once stops after the current step; twice quits.
 
 ## Website
 
-`cobalt web` opens Cobalt in your browser: chat or continuous mode, every step it takes (click one to see its output), Allow / Don't allow buttons when it wants to run something unusual, and a side panel with the goal's task list and the files it changed.
+`omega web` opens Omega in your browser: chat or continuous mode, every step it takes (click one to see its output), Allow / Don't allow buttons when it wants to run something unusual, and a side panel with the goal's task list and the files it changed.
 
 It runs only on your computer (bound to 127.0.0.1) and the address includes a secret code, so other websites you visit can't reach it or drive it. Options: `--port <n>` (default 4100), `--no-open`.
 
 ## Chrome extension
 
-The `extension` folder is Cobalt for Chrome: a side panel that gives Cobalt a real tab, so it can open the site it's building, click through it, see JavaScript errors, fix the code and check again. Install steps are in `extension/README.md`.
+The `extension` folder is Omega for Chrome: a side panel that gives Omega a real tab, so it can open the site it's building, click through it, see JavaScript errors, fix the code and check again. Install steps are in `extension/README.md`.
 
 ## Continuous mode
 
-`cobalt loop "goal"` plans small tasks, does one, checks it works, commits it to git, and moves on. When the queue empties it plans more, until it decides the goal is met or hits your limits. Progress lives in `.cobalt/tasks.md`, the full story in `.cobalt/log.md`, and every finished task is its own commit, so you can review or undo any step with git.
+`omega loop "goal"` plans small tasks, does one, checks it works, commits it to git, and moves on. When the queue empties it plans more, until it decides the goal is met or hits your limits. Progress lives in `.omega/tasks.md`, the full story in `.omega/log.md`, and every finished task is its own commit, so you can review or undo any step with git.
 
 It doesn't take "done" on trust: after each task it runs the project's own tests, and if they fail it sends the work back to be fixed (twice at most) before saving it.
 
@@ -38,29 +54,29 @@ With nobody watching, it is strict: it stays inside the folder, only runs ordina
 
 ## Code review
 
-`cobalt review` looks at your unsaved changes (or this branch, or the last commit) for real bugs: wrong results, crashes, security holes. It reads code only. `cobalt review 42` reviews GitHub pull request #42 (needs the `gh` tool); add `--comment` to post the findings on it. Every finding must quote the exact line it's about, and findings whose quote isn't in the code are dropped.
+`omega review` looks at your unsaved changes (or this branch, or the last commit) for real bugs: wrong results, crashes, security holes. It reads code only. `omega review 42` reviews GitHub pull request #42 (needs the `gh` tool); add `--comment` to post the findings on it. Every finding must quote the exact line it's about, and findings whose quote isn't in the code are dropped.
 
 ## Speed and accuracy
 
 - Models race: if the first hasn't answered in 15 seconds, the next one is asked too, and the first answer wins.
-- A project map (files and their main functions) and Cobalt's own notes (`.cobalt/memory.md`) are in its instructions, so it doesn't spend steps exploring.
+- A project map (files and their main functions) and Omega's own notes (`.omega/memory.md`) are in its instructions, so it doesn't spend steps exploring.
 - Files are read at the same time when it asks for several.
 - Every file it writes is syntax-checked at once (JS, TS, JSON, Python, scripts in HTML).
-- New goals start with a few questions, if anything is unclear, and a spec (`.cobalt/spec.md`) with a "done means" checklist.
+- New goals start with a few questions, if anything is unclear, and a spec (`.omega/spec.md`) with a "done means" checklist.
 - In the website, click any changed file or finished task to see the diff and undo it.
 
 ## Sandbox
 
-On macOS every command Cobalt runs (including scripts it writes) goes through the system sandbox. It can write only inside the project plus temp and package-cache folders, it can't read SSH keys, cloud credentials, API keys, browser data or mail, and it can't stop programs it didn't start. Commands also don't inherit Cobalt's own API keys. `COBALT_SANDBOX=0` turns the sandbox off.
+On macOS every command Omega runs (including scripts it writes) goes through the system sandbox. It can write only inside the project plus temp and package-cache folders, it can't read SSH keys, cloud credentials, API keys, browser data or mail, and it can't stop programs it didn't start. Commands also don't inherit Omega's own API keys. `OMEGA_SANDBOX=0` turns the sandbox off.
 
 ## Setup
 
 Needs Node 23.6 or newer (it runs the TypeScript directly, no build step).
 
 1. Get a free key at build.nvidia.com and put `NVIDIA_API_KEY=...` in `~/.ai-keys/nvidia.env` (or set the variable).
-2. `npm link` in this folder to get the `cobalt` command, or run `./bin/cobalt.js`.
+2. `npm link` in this folder to get the `omega` command, or run `./bin/omega.js`.
 
-Models are tried in order and it switches when one is busy. Set your own with `--model` or `COBALT_MODEL`; any OpenAI-compatible endpoint works via `COBALT_BASE_URL`.
+Models are tried in order and it switches when one is busy. Set your own with `--model` or `OMEGA_MODEL`; any OpenAI-compatible endpoint works via `OMEGA_BASE_URL`.
 
 ## How it's built
 

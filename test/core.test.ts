@@ -10,7 +10,7 @@ import { parseTasks, renderTasks } from "../src/loop.ts";
 import { compact } from "../src/agent.ts";
 
 function project() {
-  const root = mkdtempSync(join(tmpdir(), "cobalt-test-"));
+  const root = mkdtempSync(join(tmpdir(), "omega-test-"));
   writeFileSync(join(root, "a.txt"), "hello\nworld\nhello again\n");
   writeFileSync(join(root, ".env"), "SECRET=1\n");
   mkdirSync(join(root, "src"));
@@ -96,7 +96,7 @@ test("old tool output is trimmed when history gets long", () => {
 
 test("verify: finds the project's test command", async () => {
   const { testCommand } = await import("../src/verify.ts");
-  const d = mkdtempSync(join(tmpdir(), "cobalt-v-"));
+  const d = mkdtempSync(join(tmpdir(), "omega-v-"));
   assert.equal(testCommand(d), null);
   writeFileSync(join(d, "a.test.js"), "");
   assert.equal(testCommand(d), "node --test");
@@ -215,4 +215,14 @@ test("model team: a failing model is rested and the others carry on", async () =
   assert.deepEqual(hits, ["good"], "the broken model is resting, not asked again");
   assert.equal(llm.order().at(-1), "broken");
   srv.closeAllConnections(); srv.close();
+});
+
+test("model benchmark scores code in an isolated sandbox", async () => {
+  const { score } = await import("../src/models.ts");
+  const checks: [unknown[], unknown][] = [[[2, 3], 5], [[-1, 1], 0]];
+  assert.equal(score("module.exports = { add: (a, b) => a + b }", "add", checks), 1);
+  assert.equal(score("module.exports = { add: (a, b) => a - b }", "add", checks), 0);
+  assert.equal(score("module.exports = { add: () => { while (true) {} } }", "add", checks), 0, "infinite loops time out");
+  assert.equal(score("require('fs')", "add", checks), 0, "no require");
+  assert.equal(score("module.exports = { add: () => typeof process }", "add", [[[], "undefined"]]), 1, "no process object");
 });

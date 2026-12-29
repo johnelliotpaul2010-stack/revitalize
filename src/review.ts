@@ -65,7 +65,7 @@ export async function getChange(root: string, target?: string): Promise<{ title:
     return { title: target, diff: d.out };
   }
   const unsaved = (await git("diff", "HEAD")).out;
-  const untracked = (await git("ls-files", "--others", "--exclude-standard")).out.trim().split("\n").filter((f) => f && !f.startsWith(".cobalt/"));
+  const untracked = (await git("ls-files", "--others", "--exclude-standard")).out.trim().split("\n").filter((f) => f && !f.startsWith(".omega/"));
   if (unsaved.trim() || untracked.length) {
     let diff = unsaved;
     for (const f of untracked.slice(0, 30)) diff += (await git("diff", "--no-index", "--", "/dev/null", f)).out;
@@ -135,7 +135,7 @@ export function formatFindings(findings: Finding[]): string {
 
 /** Post the findings on the pull request as one review comment (only when asked with --comment). */
 export async function commentOnPr(root: string, pr: number, findings: Finding[]) {
-  const body = `**Cobalt review**\n\n${findings.length ? findings.map((f) => `- **${f.severity}** \`${f.file}${f.line ? ":" + f.line : ""}\`: ${f.problem}${f.fix ? `\n  Fix: ${f.fix}` : ""}`).join("\n") : "No problems found."}`;
+  const body = `**Omega review**\n\n${findings.length ? findings.map((f) => `- **${f.severity}** \`${f.file}${f.line ? ":" + f.line : ""}\`: ${f.problem}${f.fix ? `\n  Fix: ${f.fix}` : ""}`).join("\n") : "No problems found."}`;
   const r = await run("gh", ["pr", "review", String(pr), "--comment", "--body", body], root);
   if (r.code) throw new Error(r.out.slice(0, 300));
 }
