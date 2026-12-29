@@ -155,6 +155,7 @@ export async function startWeb(ws: Workspace, llm: LLM, port: number, opts: { ye
     }
     if (url.pathname === "/api/new") {
       if (busy) return json(res, 409, { error: "Stop the current work first." });
+      session.procs.stopAll();
       session = newSession(ws, llm, approve, false, bridge);
       history.length = 0;
       send("cleared", null);
@@ -167,6 +168,7 @@ export async function startWeb(ws: Workspace, llm: LLM, port: number, opts: { ye
     server.once("error", reject);
     server.listen(port, "127.0.0.1", () => resolve());
   });
+  process.on("exit", () => session.procs.stopAll());
   const url = `http://localhost:${port}/?t=${token}`;
   opts.open?.(url);
   return { url, close: () => new Promise<void>((r) => server.close(() => r())) };

@@ -40,6 +40,8 @@ SAFETY
 TOOLS
 - Use edit_file for changes to existing files (exact text replacement); write_file only for new files or
   full rewrites of small ones. Keep old_text short but unique.
+- Programs that keep running (dev servers, watchers) go through start_process, never run_command. Check
+  them with process_output. They're stopped for you when the task ends. Don't kill programs you didn't start.
 - Use run_command for tests, builds and scripts. Commands already run in the project folder: use relative
   paths (src/app.js), not full ones. Don't start servers
   that never exit; use a short timeout or a one-shot check instead.
@@ -50,7 +52,7 @@ ${opts.browser ? `- You have a real Chrome tab (browser_* tools). Use it to chec
   how you checked it, and anything left over. Call done instead of just replying with text.`;
 }
 
-export function plannerPrompt(goal: string, done: string[], pending: string[]) {
+export function plannerPrompt(goal: string, done: string[], pending: string[], failed: string[] = []) {
   return `You are planning work for a coding agent in this project. Overall goal:
 ${goal}
 
@@ -58,9 +60,12 @@ Already finished:
 ${done.length ? done.map((d) => "- " + d).join("\n") : "- (nothing yet)"}
 Still queued:
 ${pending.length ? pending.map((d) => "- " + d).join("\n") : "- (nothing)"}
+Tried but NOT finished (the goal is not met while these matter):
+${failed.length ? failed.map((d) => "- " + d).join("\n") : "- (none)"}
 
 Look at the project with the read-only tools if you need to. Then call add_tasks with the next 1-5 tasks
 that move the goal forward. Each task must be small (one focused change an engineer could finish in
 under an hour), concrete (name the feature or file), and checkable (say how to verify it).
-If the goal is already fully met and verified, call add_tasks with an empty list.`;
+If something above wasn't finished, look at the project to see what's actually missing and queue a smaller,
+clearer task for it. Only if the goal is fully met and verified, call add_tasks with an empty list.`;
 }

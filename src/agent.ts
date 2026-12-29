@@ -4,6 +4,7 @@ import type { LLM, Message, ToolSpec } from "./llm.ts";
 import { systemPrompt } from "./prompt.ts";
 import { runTool, TOOL_SPECS, type Approver, type ToolResult, type Workspace } from "./tools.ts";
 import { BROWSER_SPECS, type Bridge } from "./browser.ts";
+import { Processes } from "./processes.ts";
 
 export type AgentEvents = {
   /** The model said something to the person. */
@@ -27,11 +28,13 @@ export type Session = {
   /** Chrome, when the extension is connected (website mode). */
   browser?: Bridge;
   page?: { url: string };
+  /** Background programs this session started; stop them with procs.stopAll(). */
+  procs: Processes;
 };
 
 export function newSession(ws: Workspace, llm: LLM, approve: Approver, continuous: boolean, browser?: Bridge): Session {
   const os = `${platform() === "darwin" ? "macOS" : platform()} ${release()}`;
-  return { ws, llm, approve, continuous, browser, page: { url: "" }, messages: [{ role: "system", content: systemPrompt({ root: ws.root, continuous, os, browser: !!browser }) }] };
+  return { ws, llm, approve, continuous, browser, page: { url: "" }, procs: new Processes(), messages: [{ role: "system", content: systemPrompt({ root: ws.root, continuous, os, browser: !!browser }) }] };
 }
 
 /** Old tool outputs are the bulk of the context. Shrink the oldest ones once the history gets long. */
@@ -93,7 +96,7 @@ export async function runTurn(
 
     for (const call of reply.toolCalls) {
       ev.toolStart?.(call.name, call.args);
-      const r = await runTool(call.name, call.args, { ws: s.ws, approve: s.approve, continuous: s.continuous, signal: opts.signal, seen, browser: s.browser, page: s.page });
+      const r = await runTool(call.name, call.args, { ws: s.ws, approve: s.approve, continuous: s.continuous, signal: opts.signal, seen, browser: s.browser, page: s.page, procs: s.procs });
       ev.toolEnd?.(call.name, r);
       s.messages.push({ role: "tool", tool_call_id: call.id, content: r.output });
       if (r.done) {

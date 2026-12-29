@@ -140,6 +140,12 @@ async function perform(action, a) {
     await sleep(250);
     return run(tabId, snapshot);
   }
+  if (action === "reload") {
+    await chrome.tabs.reload(tabId);
+    await waitForLoad(tabId);
+    await sleep(300);
+    return run(tabId, snapshot);
+  }
   if (action === "back") {
     await chrome.tabs.goBack(tabId);
     await waitForLoad(tabId);

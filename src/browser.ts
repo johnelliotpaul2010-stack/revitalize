@@ -91,6 +91,11 @@ export const BROWSER_SPECS: ToolSpec[] = [
     parameters: { type: "object", properties: { direction: { type: "string", enum: ["up", "down"] } }, required: ["direction"] },
   },
   {
+    name: "browser_reload",
+    description: "Reload the current page (e.g. after changing the code, or to check data survives a reload).",
+    parameters: { type: "object", properties: {} },
+  },
+  {
     name: "browser_back",
     description: "Go back to the previous page.",
     parameters: { type: "object", properties: {} },

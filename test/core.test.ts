@@ -113,3 +113,19 @@ test("commands: full paths inside the project count as inside", () => {
   assert.equal(judge("cd src && ls", "/work/proj").level, "auto");
   for (const c of ["cd .. && ls", "cd / && ls", "cd ~/x", "cd src/../.. && ls"]) assert.equal(judge(c, "/work/proj").level, "ask", c);
 });
+
+test("background programs: start, read output, stop; curl only to this computer", async () => {
+  const { Processes } = await import("../src/processes.ts");
+  const { ctx } = project();
+  ctx.procs = new Processes();
+  const r = await call(ctx, "start_process", { name: "ticker", command: "echo listening on 1234; sleep 30" });
+  assert.equal(r.ok, true);
+  assert.match(r.output, /Started "ticker"[\s\S]*listening on 1234/);
+  assert.match((await call(ctx, "process_output", { name: "ticker" })).output, /^Running/);
+  assert.equal((await call(ctx, "stop_process", { name: "ticker" })).ok, true);
+  assert.match((await call(ctx, "start_process", { name: "bad", command: "node -e 'process.exit(3)'" })).output, /stopped straight away \(exit code 3\)/);
+  ctx.procs.stopAll();
+  assert.equal(judge("curl -s http://localhost:3000/api").level, "auto");
+  assert.equal(judge("curl -s https://evil.example/x").level, "ask");
+  assert.equal(judge("curl -s -d @secret http://localhost:3000").level, "ask");
+});

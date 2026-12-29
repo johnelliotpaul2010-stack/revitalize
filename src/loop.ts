@@ -71,7 +71,7 @@ export async function runLoop(ws: Workspace, llm: LLM, o: LoopOptions) {
       const planner = newSession(ws, llm, async () => false, true);
       const r = await runTurn(
         planner,
-        plannerPrompt(state.goal, state.tasks.filter((t) => t.state === "x").map((t) => t.text).slice(-30), []),
+        plannerPrompt(state.goal, state.tasks.filter((t) => t.state === "x").map((t) => t.text).slice(-30), [], state.tasks.filter((t) => t.state === "!").map((t) => `${t.text} (${t.note ?? "unfinished"})`).slice(-10)),
         o.events,
         { maxSteps: 15, signal: o.signal, tools: [...TOOL_SPECS.filter((t) => READ_ONLY.has(t.name)), ADD_TASKS_SPEC] },
       );
@@ -122,6 +122,7 @@ export async function runLoop(ws: Workspace, llm: LLM, o: LoopOptions) {
         { maxSteps: 30, signal: o.signal },
       );
     }
+    worker.procs.stopAll(); // dev servers started for this task don't outlive it
     if (r.status === "stopped") {
       say("Stopped in the middle of a task; it stays queued.");
       break;

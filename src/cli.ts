@@ -146,6 +146,7 @@ if (first !== "web") await chat();
 
 async function chat() {
 const session = newSession(ws, llm, approve, false);
+process.on("exit", () => session.procs.stopAll()); // never leave its dev servers running
 const doTurn = async (text: string) => {
   ctrl = new AbortController();
   presses = 0;

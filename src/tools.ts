@@ -6,6 +6,8 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import type { ToolSpec } from "./llm.ts";
 import { judge, type Verdict } from "./safety.ts";
 import { asPageData, BROWSER_TOOLS, checkUrl, isLocal, type Bridge } from "./browser.ts";
+import { shellCommand } from "./sandbox.ts";
+import type { Processes } from "./processes.ts";
 
 const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", ".next", ".turbo", ".cache", "coverage", "__pycache__", ".venv", "venv", "target", ".cobalt-scratch"]);
 const SECRET = /(^|\/)(\.env(\..*)?|.*\.pem|.*\.key|id_rsa.*|id_ed25519.*|\.npmrc|\.netrc|credentials(\.json)?|secrets?\.(json|ya?ml|toml))$/i;
@@ -82,6 +84,21 @@ export const TOOL_SPECS: ToolSpec[] = [
     parameters: { type: "object", properties: { command: { type: "string" }, timeout_seconds: { type: "integer", description: "Default 120, max 600" } }, required: ["command"] },
   },
   {
+    name: "start_process",
+    description: "Start a program that keeps running in the background, like a dev server (npm run dev, python3 -m http.server 8000). Returns its first output. Use this instead of run_command for anything that doesn't exit.",
+    parameters: { type: "object", properties: { command: { type: "string" }, name: { type: "string", description: "Short name to refer to it, e.g. 'server'" } }, required: ["command", "name"] },
+  },
+  {
+    name: "process_output",
+    description: "See the latest output of a background program (errors from a dev server show up here).",
+    parameters: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
+  },
+  {
+    name: "stop_process",
+    description: "Stop a background program you started.",
+    parameters: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
+  },
+  {
     name: "done",
     description: "Finish the task. Give a short plain-language summary: what changed, how it was checked, anything left over.",
     parameters: { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] },
@@ -129,9 +146,17 @@ function isText(buf: Buffer) {
   return !buf.subarray(0, 8000).includes(0);
 }
 
+/** Environment for commands: no API keys or tokens from Cobalt's own environment leak into them. */
+export function childEnv() {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL/i.test(k)) env[k] = v;
+  return { ...env, CI: "1", FORCE_COLOR: "0", NO_COLOR: "1" };
+}
+
 export function runShell(cmd: string, cwd: string, timeoutS: number, signal?: AbortSignal): Promise<{ code: number | null; out: string; timedOut: boolean }> {
   return new Promise((done) => {
-    const child = spawn("/bin/sh", ["-c", cmd], { cwd, env: { ...process.env, CI: "1", FORCE_COLOR: "0", NO_COLOR: "1" }, detached: true });
+    const [prog, args] = shellCommand(cmd, cwd);
+    const child = spawn(prog, args, { cwd, env: childEnv(), detached: true });
     let out = "", timedOut = false;
     const add = (d: Buffer) => {
       out += d.toString();
@@ -170,6 +195,8 @@ export type ToolContext = {
   browser?: Bridge;
   /** Address of the page Cobalt's tab is on (kept from the last browser result). */
   page?: { url: string };
+  /** Background programs (dev servers) started in this task or chat. */
+  procs?: Processes;
 };
 
 async function browserTool(name: string, a: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
@@ -292,6 +319,23 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolContext): 
         const r = await runShell(cmd, ws.root, t, ctx.signal);
         const status = r.timedOut ? `timed out after ${t}s (stopped)` : `exit code ${r.code}`;
         return { ok: !r.timedOut && r.code === 0, output: `${status}\n${clip(r.out.trim()) || "(no output)"}`, summary: `$ ${cmd.length > 80 ? cmd.slice(0, 77) + "…" : cmd} → ${r.timedOut ? "timed out" : "exit " + r.code}` };
+      }
+      case "start_process": {
+        const cmd = s("command").trim(), pname = (s("name") || "server").replace(/[^\w-]/g, "").slice(0, 30) || "server";
+        if (!ctx.procs) return { ok: false, output: "Background programs aren't available here.", summary: "start_process: unavailable" };
+        const v = judge(cmd, ws.root);
+        if (v.level === "block") return { ok: false, output: `Blocked: this command ${v.reason}.`, summary: `start ${pname} → blocked` };
+        if (v.level === "ask" && (ctx.continuous || !(await ctx.approve("Start a background program", `${cmd}\n(${v.reason})`)))) return { ok: false, output: `Not started: ${v.reason}.`, summary: `start ${pname} → not run` };
+        const out = await ctx.procs.start(pname, cmd, ws.root);
+        return { ok: !/stopped straight away/.test(out), output: out, summary: `start ${pname}: ${cmd.length > 60 ? cmd.slice(0, 57) + "…" : cmd}` };
+      }
+      case "process_output": {
+        if (!ctx.procs) return { ok: false, output: "No background programs.", summary: "process_output" };
+        return { ok: true, output: ctx.procs.output(s("name")), summary: `output of ${s("name")}` };
+      }
+      case "stop_process": {
+        const stopped = ctx.procs?.stop(s("name")) ?? false;
+        return { ok: stopped, output: stopped ? `Stopped ${s("name")}.` : `No background program called "${s("name")}".`, summary: `stop ${s("name")}` };
       }
       case "done":
         return { ok: true, output: "Finished.", summary: "done", done: true };

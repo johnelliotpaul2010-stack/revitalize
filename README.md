@@ -32,7 +32,13 @@ The `extension` folder is Cobalt for Chrome: a side panel that gives Cobalt a re
 
 It doesn't take "done" on trust: after each task it runs the project's own tests, and if they fail it sends the work back to be fixed (twice at most) before saving it.
 
+Dev servers and other programs that keep running are started in the background (start_process), their output can be checked, and they're stopped when the task ends.
+
 With nobody watching, it is strict: it stays inside the folder, only runs ordinary dev commands (tests, builds, installs, local git), never reads secrets, and never pushes, publishes or deploys.
+
+## Sandbox
+
+On macOS every command Cobalt runs (including scripts it writes) goes through the system sandbox. It can write only inside the project plus temp and package-cache folders, it can't read SSH keys, cloud credentials, API keys, browser data or mail, and it can't stop programs it didn't start. Commands also don't inherit Cobalt's own API keys. `COBALT_SANDBOX=0` turns the sandbox off.
 
 ## Setup
 
@@ -49,6 +55,8 @@ Models are tried in order and it switches when one is busy. Set your own with `-
 - `src/agent.ts`: the loop: ask the model, run its tools, feed back results.
 - `src/tools.ts`: list, read, search, write, edit, delete, run. Every path is held to the project folder.
 - `src/safety.ts`: which commands run freely, which need a yes, which never run.
+- `src/sandbox.ts`: the macOS sandbox every command runs in.
+- `src/processes.ts`: background programs like dev servers.
 - `src/loop.ts`: continuous mode.
 - `src/verify.ts`: finds and runs the project's tests to check "done".
 - `src/web.ts`, `src/web/page.html`: the website version.
