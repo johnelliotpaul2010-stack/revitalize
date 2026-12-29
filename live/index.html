@@ -239,7 +239,7 @@
     <button class="newchat" id="newProject"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>New project</button>
     <nav class="chats" id="projects"></nav>
     <div class="sidefoot">
-      <button id="settingsBtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings &amp; key</button>
+      <button id="settingsBtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings &amp; keys</button>
       <button id="installBtn" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>Install Omega app</button>
       <a class="meta" href="https://johnelliotpaul2010-stack.github.io/revitalize/" target="_blank" rel="noopener" style="text-decoration:none">Desktop version (runs commands, tests in Chrome) ↗</a>
       <div class="meta" id="modelMeta">No key yet</div>
@@ -295,8 +295,8 @@
 
 <div class="modal" id="settings" hidden><div class="dlg">
   <h2>Settings</h2>
-  <p class="sub">Omega uses free AI models. Get a free key at <a href="https://build.nvidia.com" target="_blank" rel="noopener">build.nvidia.com</a> (sign in, then "Get API Key") and paste it here. It's saved only in this browser and sent only to the AI service.</p>
-  <label for="keyNvidia">NVIDIA key</label><input type="password" id="keyNvidia" placeholder="nvapi-…" autocomplete="off">
+  <p class="sub">Omega works right away with its built-in free models. You only need a key if you want to use your own (for example if the built-in ones are busy). Keys are saved only in this browser and sent only to that AI service.</p>
+  <label for="keyNvidia">Your own NVIDIA key (optional) <a href="https://build.nvidia.com" target="_blank" rel="noopener">get one free</a></label><input type="password" id="keyNvidia" placeholder="nvapi-…" autocomplete="off">
   <details style="margin-top:12px"><summary style="cursor:pointer;font-size:14px">More free services (optional, a bigger team covers for each other)</summary>
     <label for="keyGroq">Groq key <a href="https://console.groq.com/keys" target="_blank" rel="noopener">get one</a></label><input type="password" id="keyGroq" autocomplete="off">
     <label for="keyCerebras">Cerebras key <a href="https://cloud.cerebras.ai" target="_blank" rel="noopener">get one</a></label><input type="password" id="keyCerebras" autocomplete="off">
