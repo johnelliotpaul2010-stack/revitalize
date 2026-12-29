@@ -307,3 +307,77 @@ test("research: web pages become readable text", async () => {
   assert.match(r.text, /- one/);
   assert.doesNotMatch(r.text, /bad\(\)|menu/);
 });
+
+test("doctor: sandbox advice is platform-specific and knows OMEGA_SANDBOX=0", async () => {
+  const { checkSandbox } = await import("../src/doctor.ts");
+  const { sandboxed } = await import("../src/sandbox.ts");
+  const platform = process.platform;
+  const origSandbox = process.env.OMEGA_SANDBOX;
+  try {
+    if (sandboxed()) {
+      assert.match(checkSandbox(), /✓ Sandbox is active/);
+    } else {
+      process.env.OMEGA_SANDBOX = "0";
+      assert.match(checkSandbox(), /OMEGA_SANDBOX=0/, "says OMEGA_SANDBOX=0 turned it off");
+      delete process.env.OMEGA_SANDBOX;
+      const advice = checkSandbox();
+      if (platform === "linux") assert.match(advice, /bubblewrap/);
+      else if (platform === "win32") assert.match(advice, /no sandbox[\s\S]*asks before unusual commands/);
+      assert.doesNotMatch(advice, /OMEGA_SANDBOX=1/, "there is no OMEGA_SANDBOX=1");
+    }
+  } finally {
+    if (origSandbox === undefined) delete process.env.OMEGA_SANDBOX;
+    else process.env.OMEGA_SANDBOX = origSandbox;
+  }
+});
+
+test("doctor: NVIDIA check with no key points to 'omega keys add nvidia'", async () => {
+  const { checkNVIDIA } = await import("../src/doctor.ts");
+  const { PROVIDERS } = await import("../src/providers.ts");
+  const keys = ["NVIDIA_API_KEY", "OMEGA_API_KEY"];
+  const saved = keys.map((k) => process.env[k]);
+  const savedHome = process.env.HOME;
+  try {
+    for (const k of keys) delete process.env[k];
+    // Point HOME at an empty folder so no ~/.ai-keys/nvidia.env is found either.
+    process.env.HOME = mkdtempSync(join(tmpdir(), "omega-nokeys-"));
+    const out = await checkNVIDIA();
+    assert.match(out, /No NVIDIA key set/);
+    assert.match(out, /omega keys add nvidia/);
+    assert.match(out, /https:\/\/build\.nvidia\.com/);
+    assert.doesNotMatch(out, /omega\.dev/);
+    assert.equal(PROVIDERS[0].id, "nvidia");
+  } finally {
+    keys.forEach((k, i) => { if (saved[i] !== undefined) process.env[k] = saved[i]!; });
+    if (savedHome !== undefined) process.env.HOME = savedHome;
+  }
+});
+
+test("doctor command checks system health", async () => {
+  const { execSync } = await import("node:child_process");
+
+  // Test doctor --offline (skips NVIDIA check)
+  const out = execSync("node bin/omega.js doctor --offline", { encoding: "utf8" });
+
+  // Should mention Node version check
+  assert.match(out, /Node\.js/);
+
+  // Should mention sandbox check
+  assert.match(out, /Sandbox/);
+
+  // Should mention OS
+  assert.match(out, /OS:/);
+
+  // Should mention AI providers
+  assert.match(out, /AI provider/);
+
+  // Should skip NVIDIA check with --offline
+  assert.match(out, /NVIDIA check skipped/);
+
+  // Should have check marks or X marks
+  assert.match(out, /[✓✗⊘]/);
+
+  // Test that --help mentions doctor
+  const help = execSync("node bin/omega.js --help", { encoding: "utf8" });
+  assert.match(help, /doctor/);
+});

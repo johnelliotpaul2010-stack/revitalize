@@ -42,6 +42,7 @@ const HELP = `${bold("Omega")}: a coding agent for this folder.
   omega review                  review your unsaved changes (or this branch) for bugs
   omega review 42               review GitHub pull request #42 (needs the gh tool)
   omega review <branch|commit>  review a branch or commit
+  omega doctor                  check your system health (Node, sandbox, AI keys, NVIDIA)
   omega version                 print the Omega version (also --version, -v)
 
 Options
@@ -106,6 +107,20 @@ function events(): AgentEvents & { status: (m: string) => void } {
 }
 
 const o = parseArgs(argv.slice(2));
+
+// Doctor command doesn't need API key or workspace
+if (o.rest[0] === "doctor") {
+  const { checkNodeVersion, checkOS, checkSandbox, checkProviders, checkNVIDIA } = await import("./doctor.ts");
+  const offline = o.rest.includes("--offline");
+  console.log(bold("Omega Health Check\n"));
+  console.log(checkNodeVersion());
+  console.log(checkOS());
+  console.log(checkSandbox());
+  console.log(checkProviders());
+  console.log(await checkNVIDIA(offline));
+  exit(0);
+}
+
 const cfg = loadConfig(o.model);
 if (!cfg.apiKey) {
   console.error(red("No API key found.") + " Put NVIDIA_API_KEY=... in ~/.ai-keys/nvidia.env (free key from build.nvidia.com).");
