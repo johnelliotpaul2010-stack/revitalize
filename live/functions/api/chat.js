@@ -46,6 +46,12 @@ export async function onRequestPost({ request, env }) {
     auth = "Bearer " + env.NVIDIA_KEY;
   } else if (!/^Bearer [\w.:\-]{10,400}$/.test(auth)) return new Response("That key doesn't look right.", { status: 401 });
 
-  const r = await fetch(base + "/chat/completions", { method: "POST", headers: { authorization: auth, "content-type": "application/json" }, body, duplex: "half" });
+  let r;
+  try {
+    // A service that hasn't started answering in 2 minutes is treated as down, so another model can take over.
+    r = await fetch(base + "/chat/completions", { method: "POST", headers: { authorization: auth, "content-type": "application/json" }, body, duplex: "half", signal: AbortSignal.timeout(120000) });
+  } catch (e) {
+    return new Response(JSON.stringify({ error: { message: `The AI service didn't answer (${String(e.name === "TimeoutError" ? "timed out" : e.message || e).slice(0, 80)}).` } }), { status: 504, headers: { "content-type": "application/json" } });
+  }
   return new Response(r.body, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json", "cache-control": "no-store" } });
 }
