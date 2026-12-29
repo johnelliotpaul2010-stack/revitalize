@@ -7,7 +7,7 @@
 <meta name="description" content="Omega AI is a free coding agent that builds websites and apps, tests them in your browser and automates tasks. It runs on your own computer on free AI models.">
 <link rel="icon" href="icon.png">
 <style>
-  :root { --ink:#16171d; --ink2:#525866; --line:#e7e8ee; --accent:#5b5ef0; --soft:#f4f4ff; }
+  :root { --ink:#16171d; --ink2:#525866; --line:#e7e8ee; --accent:#111113; --soft:#f2f2f4; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif; color: var(--ink); background: #fff; -webkit-font-smoothing: antialiased; }
   a { color: var(--accent); }
@@ -16,14 +16,14 @@
   nav img { width: 32px; height: 32px; border-radius: 9px; }
   nav b { font-size: 20px; flex: 1; }
   nav a { color: var(--ink2); text-decoration: none; margin-left: 18px; font-size: 15px; }
-  .hero { text-align: center; padding: 64px 0 40px; background: radial-gradient(1000px 400px at 50% 0, #eceeff, transparent); }
+  .hero { text-align: center; padding: 64px 0 40px; background: radial-gradient(1000px 420px at 50% 0, #eef0f4, transparent); }
   .hero h1 { font-size: clamp(36px, 6vw, 60px); line-height: 1.08; letter-spacing: -.035em; margin: 0 0 18px; }
-  .hero h1 span { background: linear-gradient(90deg, #5b5ef0, #a45bf0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero h1 span { background: linear-gradient(90deg, #111113, #6b6b76); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .hero p { font-size: 20px; color: var(--ink2); max-width: 640px; margin: 0 auto 30px; }
-  .install { display: inline-flex; align-items: center; gap: 12px; background: #16171d; color: #e8e9ff; border-radius: 14px; padding: 14px 16px 14px 20px; font: 15px ui-monospace, SFMono-Regular, Menlo, monospace; max-width: 100%; overflow: auto; text-align: left; }
-  .install button { font: 600 14px system-ui; border: 0; border-radius: 9px; padding: 8px 14px; background: var(--accent); color: #fff; cursor: pointer; white-space: nowrap; }
+  .install { display: inline-flex; align-items: center; gap: 12px; background: #111113; color: #f4f4f5; border-radius: 14px; padding: 14px 16px 14px 20px; font: 15px ui-monospace, SFMono-Regular, Menlo, monospace; max-width: 100%; overflow: auto; text-align: left; }
+  .install button { font: 600 14px system-ui; border: 0; border-radius: 9px; padding: 8px 14px; background: #fff; color: #111; cursor: pointer; white-space: nowrap; }
   .small { font-size: 14px; color: var(--ink2); margin-top: 12px; }
-  .shot { margin: 48px auto 0; max-width: 1000px; border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(40,40,120,.15); overflow: hidden; }
+  .shot { margin: 48px auto 0; max-width: 1000px; border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.14); overflow: hidden; }
   .shot img { display: block; width: 100%; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; padding: 72px 0 40px; }
   .card { border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
@@ -36,9 +36,13 @@
   .steps li::before { counter-increment: s; content: counter(s); position: absolute; left: 0; top: 14px; width: 34px; height: 34px; border-radius: 50%; background: var(--soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; }
   code { background: var(--soft); padding: 2px 6px; border-radius: 6px; font-size: 14.5px; }
   footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--ink2); font-size: 14px; text-align: center; }
+  #snow { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  .xmas-banner { display: none; text-align: center; font-size: 14px; padding: 8px; background: #0f3d22; color: #fff; }
+  .xmas .xmas-banner { display: block; }
 </style>
 </head>
 <body>
+<div class="xmas-banner">🎄 Merry Christmas from Omega: build something fun this holiday ✨</div>
 <div class="wrap">
   <nav><img src="icon.png" alt=""><b>Omega AI</b><a href="#features">Features</a><a href="#install">Install</a><a href="https://github.com/johnelliotpaul2010-stack/revitalize">GitHub</a></nav>
 </div>
@@ -75,6 +79,20 @@
     e.target.textContent = "Copied";
     setTimeout(() => (e.target.textContent = "Copy"), 1500);
   };
+  (() => {
+    const n = new Date(), m = n.getMonth(), d = n.getDate();
+    if (!(m === 11 || (m === 0 && d <= 6))) return;
+    document.body.classList.add("xmas");
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const c = document.createElement("canvas"); c.id = "snow"; document.body.appendChild(c);
+    const x = c.getContext("2d"); let w, h;
+    const size = () => { w = c.width = innerWidth * devicePixelRatio; h = c.height = innerHeight * devicePixelRatio; c.style.width = innerWidth + "px"; c.style.height = innerHeight + "px"; };
+    size(); addEventListener("resize", size);
+    const f = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2.6, s: .15 + Math.random() * .5, p: Math.random() * 6.3 }));
+    (function t() { x.clearRect(0, 0, w, h); x.fillStyle = "rgba(150,160,180,.6)";
+      for (const k of f) { k.y += k.s / 600 * (1 + k.r / 3); k.p += .01; k.x += Math.sin(k.p) / 2500; if (k.y > 1.02) { k.y = -.02; k.x = Math.random(); } x.beginPath(); x.arc(k.x * w, k.y * h, k.r * devicePixelRatio, 0, 6.29); x.fill(); }
+      requestAnimationFrame(t); })();
+  })();
 </script>
 </body>
 </html>

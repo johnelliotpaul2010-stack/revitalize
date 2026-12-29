@@ -1,4 +1,4 @@
-// Draws Omega's app icon (an Ω on an indigo rounded square) as PNGs, with no image libraries.
+// Draws Omega's app icon (a white Ω on a black rounded square) as PNGs, with no image libraries.
 import { deflateSync } from "node:zlib";
 import { writeFileSync } from "node:fs";
 
@@ -12,7 +12,7 @@ function png(size) {
     const edge = Math.min(1, Math.max(0, r - Math.hypot(dx, dy) + 0.5));
     if (edge <= 0) continue;
     const t = (x + y) / (2 * size); // gradient
-    let R = 99 + (79 - 99) * t, G = 102 + (70 - 102) * t, B = 241 + (229 - 241) * t;
+    let R = 38 - 26 * t, G = 38 - 26 * t, B = 42 - 26 * t; // near-black gradient
     // Omega: a ring open at the bottom, plus two feet.
     const cx = size / 2, cy = size * 0.46, ro = size * 0.27, w = size * 0.075;
     const d = Math.hypot(x - cx, y - cy), ang = Math.atan2(y - cy, x - cx);
