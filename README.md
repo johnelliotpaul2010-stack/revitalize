@@ -106,4 +106,4 @@ Tests: `npm test`.
 
 ## Owner
 
-Omega AI is owned by johnelliotpaul2010@gmail.com. CEO: John Elliot Paul Bumpaca.
+CEO: John Elliot Paul Bumpaca.

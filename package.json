@@ -2,7 +2,7 @@
   "name": "omega-ai",
   "version": "0.1.0",
   "description": "Omega AI: a coding agent that builds websites and apps for you, on free models.",
-  "author": "John Elliot Paul Bumpaca <johnelliotpaul2010@gmail.com>",
+  "author": "John Elliot Paul Bumpaca",
   "type": "module",
   "bin": {
     "omega": "bin/omega.js"
